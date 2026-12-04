@@ -1,8 +1,8 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 – P5 已完成（1.2.0 – 1.7.0）；P8 前置「质量契约 + facade + 桥接」已完成（1.8.0，2026-12-04）；
-> P6 / P7 / P9 待推进；P8 剩余「`packs/quality` 收口 + `ai/*` 别名」
-> **版本**：v1.7 ／ 2026-12-04
+> **状态**：P0 – P6 已完成（1.2.0 – 1.9.0）；P8 前置「质量契约 + facade + 桥接」已完成（1.8.0）；
+> P7 / P9 待推进；P8 剩余「`packs/quality` 收口 + `ai/*` 别名」
+> **版本**：v1.8 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1368,15 +1368,18 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
 - 实现取舍：不做「自由对话式多智能体」，路由显式、上游输出以 `upstream` 传递；
   Agent 规划器可注入，模型驱动规划器与评测一起放到 P6，避免现在造没有回归门的伪智能
 
-### 16.8 P6 · 安全与评测
+### 16.8 P6 · 安全与评测 —— ✅ 已完成（1.9.0）
 
 - `guardrails/{input,output,policy,taint,audit}.py`
 - `evaluation/{dataset,metrics,judge,harness,report,replay}.py`
-- `telemetry/{span,exporters,metrics,redact,doctor}.py`
-- CLI：`eval run|compare|report`、`trace list|show|replay`、`guard check`
-- 验收：注入/间接注入/PII/越权四套用例；judge 与人工一致率 ≥0.6 才可作门禁；
-  回归门能挡住一次人为退化；span 字段符合 OTel
-- 默认：护栏规则版开（仅长度/关键词，等价现状），模型版关；telemetry 关
+- `telemetry/{types,tracer,exporters,metrics,redact,doctor}.py`
+- CLI：`eval run|compare|report`、`trace list|show|doctor`、`guard check`
+- 验收结果：注入（直接/间接/模板标记）、PII、越权（策略 + 污点）四套用例各有拦截与
+  正常对照；`min_agreement` 未达 0.6 时门禁直接判「指标不可作数」；
+  回归门用人为劣化 runner 验证会被挡住；`check_traces` 能指出 trace_id/时间/必填属性问题
+- 默认：护栏规则版可用但默认不启用 PII/引用检查；telemetry 关（`traces.jsonl` 不落盘）
+- 实现取舍：模型 judge 只留 `CallableJudge` 接口，不内置提示词 judge ——
+  没有校准集之前，先上模型裁判等于给自己发合格证
 
 ### 16.9 P7 · 接口层
 

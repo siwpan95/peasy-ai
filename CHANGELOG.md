@@ -11,6 +11,39 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.9.0] - 2026-12-04（P6：安全与评测）
+
+### Added
+
+- **输入护栏**：长度、零宽字符、直接/间接提示注入（10 条规则）；来源不是 user 时
+  单条命中即拒；超长**拒绝而非静默截断**
+- **输出护栏**：PII（身份证/银行卡/手机号/邮箱）与密钥（OpenAI/GitHub/PyPI/AWS/Bearer）
+  遮盖；引用完整性检查；顺序固定为先脱敏后查引用
+- **策略 DSL**：`guardrails.policy.rules`，条件为 tool/risk/min_risk/source/text_contains/tags，
+  先命中先生效；规则是纯数据，可 review、可存配置
+- **污点追踪**：`untrusted`/`injection`/`secret`/`pii` 四类标签按 sink 风险拦截
+  （污点流入 exec/net/pay 直接拒）
+- **审计链**：JSONL + 哈希链，`verify()` 能指出被改/被删的位置；进程重启后接着连
+- **可观测**：span（OTel GenAI 属性子集）、jsonl/memory/null 导出、脱敏
+  （键名命中即遮盖、内容默认只留长度）、metrics（p50/p95）、`check_traces` 字段体检
+- **评测**：数据集加载/校验/切分、指标（准确率/混淆矩阵/P/R/F1/ECE）、
+  两种 judge + 一致率与 kappa、harness 与三条门禁（min_accuracy / min_agreement / 回归跌幅）、
+  Markdown 报告、回放重算
+- **接线**：`Runtime` 注册 `guards:chain` 与按配置装配的 tracer；工具调用自动产生
+  `execute_tool` span（含 tool.name / tool.risk / 耗时）
+- **CLI**：`guard check`、`trace list|show|doctor`、`eval run|compare|report`
+- **配置**：`guardrails.{policy,input,output}`、`evaluation.*`、`telemetry.max_value_chars`
+
+### Fixed
+
+- `eval run` 在没有模型时不再输出「准确率 0」的假结果，改为 `QUALITY_NO_MODEL` 并退出 1
+
+### Tests
+
+- 419 passed（新增 69：护栏 29 / 可观测 18 / 评测 22），含
+  「间接注入来自文档也拦」「审计被改能被指出」「judge 一致率 <0.6 不可作门禁」
+  「回归门挡住人为退化」「span 缺 OTel 字段被 doctor 抓到」
+
 ## [1.8.0] - 2026-12-04（质量契约 `peasy.quality.v1`）
 
 ### Added

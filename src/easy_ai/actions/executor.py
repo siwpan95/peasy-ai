@@ -40,6 +40,7 @@ class ToolExecutor:
         sandbox: Optional[PathSandbox] = None,
         guard: Any = None,
         events: Any = None,
+        tracer: Any = None,
         audit_path: Optional[str] = None,
         default_timeout_s: float = 10.0,
     ) -> None:
@@ -54,6 +55,7 @@ class ToolExecutor:
         self.approvals = approvals
         self.guard = guard
         self.events = events
+        self.tracer = tracer
         self.audit_path = audit_path
         self.default_timeout_s = float(default_timeout_s)
         self.stats: Dict[str, int] = {"calls": 0, "ok": 0, "failed": 0, "denied": 0}
@@ -67,6 +69,7 @@ class ToolExecutor:
         *,
         events: Any = None,
         guard: Any = None,
+        tracer: Any = None,
     ) -> "ToolExecutor":
         runtime_dir = Path(str(config.get("runtime.data_dir", ".peasy") or ".peasy"))
         sandbox_cfg = config.get("tools.sandbox", {}) or {}
@@ -85,6 +88,7 @@ class ToolExecutor:
             sandbox=sandbox,
             guard=guard,
             events=events,
+            tracer=tracer,
             audit_path=audit_path,
             default_timeout_s=float(config.get("tools.timeout_s", 10) or 10),
         )
@@ -182,11 +186,13 @@ class ToolExecutor:
                 metrics={"dry_run": True},
             )
 
+        span = self._start_span(name, spec)
         started = time.perf_counter()
         try:
             result = self._run_with_timeout(tool, context, payload, float(spec.timeout_s or self.default_timeout_s))
         except ToolError as exc:
             self.stats["failed"] += 1
+            self._end_span(span, "error", ok=False, error=exc.code)
             self._audit(name, payload, "allow", decision.reason, (time.perf_counter() - started) * 1000, error=exc.code)
             raise
         elapsed = (time.perf_counter() - started) * 1000
@@ -204,6 +210,7 @@ class ToolExecutor:
             elapsed,
             error="" if result.ok else (result.error or "TOOL_ERROR"),
         )
+        self._end_span(span, "ok" if result.ok else "error", ok=result.ok, duration_ms=round(elapsed, 2))
         self._emit("tool.called", {"tool": name, "ok": result.ok, "duration_ms": round(elapsed, 2)})
         return result
 
@@ -226,6 +233,26 @@ class ToolExecutor:
             pool.shutdown(wait=False, cancel_futures=True)
 
     # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    def _start_span(self, name: str, spec: Any) -> Any:
+        if self.tracer is None:
+            return None
+        try:
+            return self.tracer.start_span(
+                f"tool:{name}", "execute_tool", **{"tool.name": name, "tool.risk": spec.risk}
+            )
+        except Exception:  # pragma: no cover - 可观测不影响主流程
+            return None
+
+    def _end_span(self, span: Any, status: str, **attributes: Any) -> None:
+        if span is None or self.tracer is None:
+            return
+        try:
+            span.set(**attributes)
+            self.tracer.end_span(span, status)
+        except Exception:  # pragma: no cover
+            return None
+
     def _emit(self, topic: str, payload: Dict[str, Any]) -> None:
         if self.events is None:
             return

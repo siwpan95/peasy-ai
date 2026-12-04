@@ -141,15 +141,19 @@ DEFAULTS: Dict[str, Any] = {
         "bridge": {"timeout_s": 30},
     },
     "guardrails": {
-        "input": {"max_chars": 8000, "injection": "rules"},
-        "output": {"pii": False, "citation_required": False},
+        "input": {"max_chars": 8000, "injection": "rules", "deny_trusted_threshold": 1,
+                  "deny_untrusted_threshold": 1},
+        "output": {"pii": False, "citation_required": False, "redact_secrets": True, "max_chars": 0},
+        "policy": {"rules": []},
         "audit": {"enabled": False, "path": ".peasy/audit.jsonl"},
     },
+    "evaluation": {"min_agreement": 0.6, "report_dir": ".peasy/eval", "min_accuracy": 0.0},
     "telemetry": {
         "enabled": False,
         "exporter": "jsonl",
         "path": ".peasy/traces.jsonl",
         "capture_content": False,
+        "max_value_chars": 512,
     },
     "server": {"enabled": False, "host": "127.0.0.1", "port": 8765},
     "plugins": {"discovery": False, "paths": [], "allow": []},
@@ -456,6 +460,23 @@ class Config:
             result.errors.append("quality.accept_threshold 必须大于 escalate_threshold")
         if not isinstance(self.get("quality.tokenizer"), dict):
             result.errors.append("quality.tokenizer 必须是对象")
+
+        if not isinstance(self.get("guardrails.input.max_chars"), int) or self.get("guardrails.input.max_chars") < 1:
+            result.errors.append("guardrails.input.max_chars 必须是正整数")
+        if not isinstance(self.get("guardrails.policy.rules"), list):
+            result.errors.append("guardrails.policy.rules 必须是列表")
+        else:
+            for index, rule in enumerate(self.get("guardrails.policy.rules") or []):
+                if not isinstance(rule, dict) or not rule.get("id"):
+                    result.errors.append(f"guardrails.policy.rules[{index}] 缺少 id")
+                elif rule.get("action") not in ("deny", "ask", "allow"):
+                    result.errors.append(f"guardrails.policy.rules[{index}] 的 action 非法")
+        agreement = self.get("evaluation.min_agreement")
+        if not isinstance(agreement, (int, float)) or not 0 <= agreement <= 1:
+            result.errors.append("evaluation.min_agreement 必须在 0..1 之间")
+        max_value = self.get("telemetry.max_value_chars")
+        if not isinstance(max_value, int) or max_value < 16:
+            result.errors.append("telemetry.max_value_chars 必须是 >=16 的整数")
 
         protocol = self.get("mcp.protocol_version")
         if protocol not in ("2026-07-28", "2025-06-18", "2025-03-26"):

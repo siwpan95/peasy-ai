@@ -308,7 +308,9 @@
           "additionalProperties": true,
           "properties": {
             "max_chars": { "type": "integer", "minimum": 1, "default": 8000 },
-            "injection": { "type": "string", "enum": ["off", "rules", "model"], "default": "rules" }
+            "injection": { "type": "string", "enum": ["off", "rules", "model"], "default": "rules" },
+            "deny_trusted_threshold": { "type": "integer", "minimum": 1, "default": 1 },
+            "deny_untrusted_threshold": { "type": "integer", "minimum": 1, "default": 1 }
           }
         },
         "output": {
@@ -316,7 +318,29 @@
           "additionalProperties": true,
           "properties": {
             "pii": { "type": "boolean", "default": false },
-            "citation_required": { "type": "boolean", "default": false }
+            "citation_required": { "type": "boolean", "default": false },
+            "redact_secrets": { "type": "boolean", "default": true },
+            "max_chars": { "type": "integer", "minimum": 0, "default": 0 }
+          }
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "rules": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "object",
+                "required": ["id", "action"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "action": { "type": "string", "enum": ["deny", "ask", "allow"] },
+                  "reason": { "type": "string" },
+                  "when": { "type": "object" }
+                }
+              }
+            }
           }
         },
         "audit": {
@@ -329,6 +353,15 @@
         }
       }
     },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "min_agreement": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.6 },
+        "min_accuracy": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "report_dir": { "type": "string", "default": ".peasy/eval" }
+      }
+    },
     "telemetry": {
       "type": "object",
       "additionalProperties": true,
@@ -336,7 +369,8 @@
         "enabled": { "type": "boolean", "default": false },
         "exporter": { "type": "string", "enum": ["jsonl", "console", "otlp-http-json"], "default": "jsonl" },
         "path": { "type": "string", "default": ".peasy/traces.jsonl" },
-        "capture_content": { "type": "boolean", "default": false }
+        "capture_content": { "type": "boolean", "default": false },
+        "max_value_chars": { "type": "integer", "minimum": 16, "default": 512 }
       }
     },
     "server": {

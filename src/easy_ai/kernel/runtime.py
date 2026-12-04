@@ -44,14 +44,14 @@ class Runtime:
     # ------------------------------------------------------------------
     def _register_builtins(self) -> None:
         from easy_ai.actions import DenyTool, ToolExecutor
-        from easy_ai.guardrails import AllowAllGuard
+        from easy_ai.guardrails import AllowAllGuard, GuardChain
         from easy_ai.knowledge import NullIndex, NullRetriever
         from easy_ai.memory import MemoryManager, NullMemory
         from easy_ai.orchestration import JsonCheckpointStore, MemoryCheckpointStore
         from easy_ai.models import NullProvider
         from easy_ai.models.providers import PROVIDERS
         from easy_ai.reasoning import SingleStepPlanner
-        from easy_ai.telemetry import NullExporter, Tracer
+        from easy_ai.telemetry import NullExporter, Tracer, tracer_from_config
 
         self.context.register("models", "null", NullProvider)
         for type_name, factory in PROVIDERS.items():
@@ -66,11 +66,16 @@ class Runtime:
         self.context.register(
             "tools",
             "executor",
-            lambda cfg=None: ToolExecutor.from_config(self.config, events=self.events),
+            lambda cfg=None: ToolExecutor.from_config(
+                self.config, events=self.events, tracer=self.context.tracer
+            ),
         )
         self.context.register("index", "null", NullIndex)
         self.context.register("retrievers", "null", NullRetriever)
         self.context.register("guards", "allow", AllowAllGuard)
+        self.context.register(
+            "guards", "chain", lambda cfg=None: GuardChain.from_config(self.config)
+        )
         self.context.register("planners", "single", SingleStepPlanner)
         self.context.register("checkpoints", "memory", MemoryCheckpointStore)
         self.context.register(
@@ -83,7 +88,8 @@ class Runtime:
         self.context.register("exporters", "null", NullExporter)
 
         if self.context.tracer is None:
-            self.context.tracer = Tracer(NullExporter())
+            # 默认 Null 导出器；features.telemetry=true 时才写 .peasy/traces.jsonl
+            self.context.tracer = tracer_from_config(self.config)
 
     # ------------------------------------------------------------------
     # 生命周期

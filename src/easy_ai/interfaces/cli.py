@@ -9,6 +9,7 @@ import importlib.util
 import json
 import platform
 import sys
+from pathlib import Path
 
 from ..kernel.config import Config
 from ..kernel.flags import FeatureFlags
@@ -19,8 +20,6 @@ _OPTIONAL_DEPS = ("numpy", "jieba", "sklearn", "httpx", "fastapi", "uvicorn", "o
 # 命令 → 计划阶段（桩命令用）
 _STUBS = {
     "serve": "P7 接口层",
-    "eval": "P6 安全与评测",
-    "trace": "P6 可观测",
     "plugin": "P9 生态",
 }
 
@@ -284,6 +283,57 @@ def add_subparsers(subparsers) -> None:
         if name == "serve":
             child.add_argument("--max-requests", type=int, default=0, help="处理 N 条后退出（0=不限）")
     p_quality.set_defaults(_peasy_handler="quality")
+
+    # guard
+    p_guard = subparsers.add_parser("guard", help="护栏：检查一段文本是否会被拦截/改写")
+    guard_sub = p_guard.add_subparsers(dest="guard_cmd")
+    child = guard_sub.add_parser("check", help="跑输入/输出护栏")
+    _add_config_option(child)
+    child.add_argument("--text", default=None, help="待检查文本；省略则读 stdin")
+    child.add_argument("--stage", default="input", choices=["input", "output"], help="入口或出口")
+    child.add_argument("--source", default="user", help="来源：user / document / tool_output")
+    child.add_argument("--citations", type=int, default=0, help="出口检查时的引用条数")
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    p_guard.set_defaults(_peasy_handler="guard")
+
+    # trace
+    p_trace = subparsers.add_parser("trace", help="可观测：列出 / 查看 / 体检 trace")
+    trace_sub = p_trace.add_subparsers(dest="trace_cmd")
+    for name, help_text in (
+        ("list", "按 trace 汇总"),
+        ("show", "查看某个 trace 的 span"),
+        ("doctor", "校验 span 字段是否符合 OTel 约定"),
+    ):
+        child = trace_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        child.add_argument("--path", default=None, help="trace JSONL 路径（默认取配置）")
+        if name == "list":
+            child.add_argument("--limit", type=int, default=20)
+        if name == "show":
+            child.add_argument("trace_id")
+        if name in ("list", "doctor"):
+            child.add_argument("--json", action="store_true")
+    p_trace.set_defaults(_peasy_handler="trace")
+
+    # eval
+    p_eval = subparsers.add_parser("eval", help="评测：跑数据集 / 对比基线 / 渲染报告")
+    eval_sub = p_eval.add_subparsers(dest="eval_cmd")
+    child = eval_sub.add_parser("run", help="用当前质量模型跑评测集")
+    _add_config_option(child)
+    child.add_argument("--dataset", required=True, help="jsonl：text/label")
+    child.add_argument("--out", default=None, help="报告输出目录")
+    child.add_argument("--baseline", default=None, help="基线报告 JSON")
+    child.add_argument("--min-accuracy", type=float, default=0.0)
+    child.add_argument("--min-agreement", type=float, default=None, help="judge 与人工一致率下限")
+    child.add_argument("--json", action="store_true")
+    child = eval_sub.add_parser("compare", help="对比两份报告")
+    child.add_argument("--baseline", required=True)
+    child.add_argument("--candidate", required=True)
+    child.add_argument("--max-drop", type=float, default=0.0)
+    child.add_argument("--json", action="store_true")
+    child = eval_sub.add_parser("report", help="打印报告 Markdown")
+    child.add_argument("--path", required=True)
+    p_eval.set_defaults(_peasy_handler="eval")
 
     # 桩命令
     for name in _STUBS:
@@ -1086,6 +1136,188 @@ def _cmd_quality(args: argparse.Namespace) -> bool:
     raise SystemExit(2)
 
 
+def _cmd_guard(args: argparse.Namespace) -> bool:
+    from ..guardrails import GuardChain
+
+    if not getattr(args, "guard_cmd", None):
+        print("用法：peasy-ai guard check --text '...' [--stage input|output]")
+        raise SystemExit(2)
+
+    chain = GuardChain.from_config(Config.load(args.config))
+    text = args.text if args.text is not None else sys.stdin.read()
+    if args.guard_cmd != "check":
+        print(f"未知子命令：{args.guard_cmd}")
+        raise SystemExit(2)
+
+    if args.stage == "output":
+        decision = chain.check_output(text, citations=[None] * max(0, args.citations))
+    else:
+        decision = chain.check_input(text, source=args.source)
+
+    payload = decision.to_dict()
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"{decision.action}: {decision.reason or '(无)'}")
+        if decision.transformed is not None:
+            print(f"改写后：{decision.transformed}")
+    if decision.action == "deny":
+        raise SystemExit(1)
+    return True
+
+
+def _trace_path(config, override) -> str:
+    return str(override or config.get("telemetry.path", ".peasy/traces.jsonl") or ".peasy/traces.jsonl")
+
+
+def _read_spans(path: str) -> list:
+    from pathlib import Path
+
+    target = Path(path).expanduser()
+    if not target.is_file():
+        return []
+    rows = []
+    for line in target.read_text(encoding="utf-8", errors="replace").splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        try:
+            rows.append(json.loads(text))
+        except ValueError:
+            continue
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _cmd_trace(args: argparse.Namespace) -> bool:
+    from ..telemetry import check_traces, summary
+
+    if not getattr(args, "trace_cmd", None):
+        print("用法：peasy-ai trace {list|show|doctor}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    spans = _read_spans(_trace_path(config, getattr(args, "path", None)))
+    if not spans:
+        print("没有 trace 记录（telemetry.path 指向的文件为空或不存在）")
+        return True
+
+    if args.trace_cmd == "list":
+        rows = {}
+        for span in spans:
+            trace_id = str(span.get("trace_id") or "")
+            item = rows.setdefault(trace_id, {"trace_id": trace_id, "spans": 0, "errors": 0, "ms": 0.0, "start": span.get("start")})
+            item["spans"] += 1
+            item["errors"] += 1 if span.get("status") == "error" else 0
+            item["ms"] += float(span.get("duration_ms") or 0)
+        listing = sorted(rows.values(), key=lambda row: row.get("start") or 0, reverse=True)[: max(1, args.limit)]
+        if args.json:
+            print(json.dumps(listing, ensure_ascii=False, indent=2))
+            return True
+        print(f"{'trace_id':34} {'spans':>5} {'errors':>6} {'ms':>9}")
+        for row in listing:
+            print(f"{row['trace_id']:34} {row['spans']:>5} {row['errors']:>6} {row['ms']:>9.1f}")
+        return True
+
+    if args.trace_cmd == "show":
+        picked = [span for span in spans if str(span.get("trace_id")) == args.trace_id]
+        if not picked:
+            print(f"没有这个 trace：{args.trace_id}")
+            raise SystemExit(1)
+        print(f"{'span_id':18} {'kind':14} {'status':7} {'ms':>8}  name")
+        for span in sorted(picked, key=lambda row: row.get("start") or 0):
+            print(
+                f"{str(span.get('span_id'))[:16]:18} {str(span.get('kind')):14} "
+                f"{str(span.get('status')):7} {float(span.get('duration_ms') or 0):>8.2f}  {span.get('name')}"
+            )
+        return True
+
+    if args.trace_cmd == "doctor":
+        report = check_traces(spans)
+        payload = {"check": report, "summary": summary(spans)}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print("校验通过" if report["ok"] else f"{report['problem_count']} 个问题")
+            for item in report["problems"][:10]:
+                print(f"  - [{item['index']}] {item['span']}: {item['problem']}")
+            stats = payload["summary"]
+            print(f"spans {stats['spans']} / traces {payload['check']['traces']} / errors {stats['errors']}")
+        if not report["ok"]:
+            raise SystemExit(1)
+        return True
+
+    print(f"未知子命令：{args.trace_cmd}")
+    raise SystemExit(2)
+
+
+def _cmd_eval(args: argparse.Namespace) -> bool:
+    from ..evaluation import Harness, compare_files, load, load_cases, quality_runner, render_markdown, save
+    from ..kernel.errors import PeasyError
+    from ..quality import QualityService
+
+    if not getattr(args, "eval_cmd", None):
+        print("用法：peasy-ai eval {run|compare|report}")
+        raise SystemExit(2)
+
+    if args.eval_cmd == "compare":
+        result = compare_files(args.baseline, args.candidate, max_drop=args.max_drop)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(f"准确率变化 {result['deltas'].get('accuracy', {}).get('delta', 0)}；门禁 {'通过' if result['ok'] else '未通过'}")
+            for key, item in sorted(result["deltas"].items()):
+                print(f"  {key:18} {item['baseline']} -> {item['candidate']}（{item['delta']:+}）")
+        if not result["ok"]:
+            raise SystemExit(1)
+        return True
+
+    if args.eval_cmd == "report":
+        print(render_markdown(load(args.path)))
+        return True
+
+    if args.eval_cmd == "run":
+        config = Config.load(args.config)
+        try:
+            service = QualityService.from_config(config)
+            if not service.available:
+                print(f"[QUALITY_NO_MODEL] 没有可用模型（{service.model_dir}）；先跑 quality train")
+                raise SystemExit(1)
+            cases = load_cases(args.dataset)
+            harness = Harness(quality_runner(service))
+            report = harness.run(cases, name=f"quality-{Path(args.dataset).stem}")
+        except PeasyError as exc:
+            print(f"[{exc.code}] {exc.message}")
+            raise SystemExit(1)
+
+        baseline = load(args.baseline) if args.baseline else None
+        gate = report.gate(
+            min_accuracy=args.min_accuracy or None,
+            min_agreement=args.min_agreement,
+            baseline=baseline,
+        )
+        if args.out:
+            paths = save(report, args.out, gate=gate)
+        else:
+            paths = {}
+
+        if args.json:
+            print(json.dumps({"report": report.to_dict(), "gate": gate, "paths": paths}, ensure_ascii=False, indent=2))
+        else:
+            print(f"样本 {len(report.results)}  准确率 {report.metrics.get('accuracy')}  macro-F1 {report.metrics.get('macro_f1')}")
+            for item in gate["checks"]:
+                print(f"  {'✓' if item['ok'] else '✗'} {item['check']}: {item['value']}（阈值 {item['threshold']}）")
+            for failure in gate["failures"]:
+                print(f"  失败：{failure}")
+            if paths:
+                print(f"报告：{paths['markdown']}")
+        if not gate["ok"]:
+            raise SystemExit(1)
+        return True
+
+    print(f"未知子命令：{args.eval_cmd}")
+    raise SystemExit(2)
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -1115,6 +1347,12 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_runs(args)
     if handler == "quality":
         return _cmd_quality(args)
+    if handler == "guard":
+        return _cmd_guard(args)
+    if handler == "trace":
+        return _cmd_trace(args)
+    if handler == "eval":
+        return _cmd_eval(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

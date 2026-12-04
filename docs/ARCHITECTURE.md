@@ -1,7 +1,7 @@
-# peasy-ai 架构（P0–P7）
+# peasy-ai 架构（P0–P8）
 
 > 本文件是 `PLAN.md` 的工程落地说明，随阶段更新。
-> 当前状态：**P0 – P7 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架、
+> 当前状态：**P0 – P8 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架、
 > 模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、知识层（BM25 + FTS5 + 引用）、
 > 行动层（工具 / 权限 / 沙箱 / 审批 / MCP）、编排层（图 / 检查点 / 副作用台账 / Agent / 多智能体 / A2A）、
 > 安全层（输入 / 输出 / 策略 / 污点 / 审计链）、评测层（指标 / judge / 门禁 / 回放）、
@@ -95,12 +95,11 @@ peasy-ai config validate
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
 | 工具调用开销（本地工具） | — | <1 ms | ≤5 ms |
 | MCP 一次往返（本地 stdio） | — | 约 0.2 s 启动 + 单次往返毫秒级 | — |
-| 测试 | 127 | 448 | 只增不减 |
+| 测试 | 127 | 466 | 只增不减 |
 
 ## 7. 下一步
 
-- P8 剩余：`packs/quality` 收口、`ai/*` 仅留别名（契约与 facade 已在 1.8.0 落地）；
-- P9：插件生态（`plugin` 命令仍是桩）。
+- P9：插件生态（`plugin` 命令仍是桩）、领域包数据契约（角色卡/模组/存档迁移）。
 
 阶段门与验收见 `PLAN.md` §16。
 
@@ -164,3 +163,18 @@ POST /v1/chat/completions
 
 流式请求的生成在独立线程，事件进 `StreamStore`（TTL 120s、容量上限）；
 连接只是读者，断开不中断生成，`/v1/streams/{id}` + `Last-Event-ID` 续传。
+
+## 12. 领域包与别名
+
+```
+easy_ai/packs/
+  manifest.py   peasy.pack/v1（name/version/kind/entry/capabilities/requires）
+  loader.py     登记 → import entry → setup(loader)；allow/deny、版本冲突
+  quality/      分类器、校准、模型注册、规则门 + review()
+  narrative/    原 engine/（场景推进、条件求值）
+  trpg/         原 trpg/ + paotuan/（跑团子应用）
+```
+
+旧路径（`easy_ai.ai.*` / `engine.*` / `trpg.*` / `paotuan.*`）**保留别名模块**：
+从新模块复制同一批对象，因此 `is` 判断成立，1.x 的 pickle 也能按旧路径解析。
+别名至少保留到 2.0。

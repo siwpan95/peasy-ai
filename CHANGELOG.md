@@ -11,6 +11,42 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.11.0] - 2026-12-04（P8：领域包收口）
+
+### Added
+
+- **包清单** `peasy.pack/v1`（`packs/manifest.py` + `schema/pack.schema.json`）：
+  name / version / kind / entry / capabilities / requires；保留 1.x 的
+  `api` / `provides` / `assets` / `evals` 兼容视图
+- **包加载器** `packs/loader.py`：登记、导入 entry、调用 `setup(loader)`、
+  `allow`/`deny` 名单、版本冲突检测；导入失败只记录不抛（`setup_error`）
+- **内置包**：`packs/quality` / `packs/narrative` / `packs/trpg`（含 `paotuan` 子应用）；
+  `Runtime` 启动时注册并载入，`context.resolve("packs", name)` 可取
+- **质量统一入口** `packs.quality.review()`：规则门 → 模型 → 角色，
+  无分类器时明确 `escalate`，不假装有判断
+
+### Changed
+
+- `easy_ai.engine.*` → `easy_ai.packs.narrative.*`；
+  `easy_ai.trpg.*` → `easy_ai.packs.trpg.*`；
+  `easy_ai.paotuan.*` → `easy_ai.packs.trpg.paotuan.*`；
+  `easy_ai.ai.{neural,linear,features,calibration,model_store,decision,rules,backend}`
+  → `easy_ai.packs.quality.*`
+- `main.py` 的 `story` / `trpg` / `paotuan` 改走新路径，启动器路径同步
+- `pyproject.toml` 的 package-data 键改为 `easy_ai.packs.trpg.paotuan`
+
+### Compatibility
+
+- 旧路径**全部保留别名**（复制同一批对象，非转发包装）：
+  `is` 判断成立，1.x 的 pickle（类路径记为 `easy_ai.ai.neural.*`）仍能加载；
+  用 ai-dacao 现役模型（1.9.0 产出）实测：加载成功、分类结果与升级前一致
+- 别名至少保留到 2.0；删除前会先在 CHANGELOG 标注
+
+### Tests
+
+- 466 passed（新增 18：清单校验 / 加载器 / 第三方包注册 / allow-deny /
+  别名同一性 / 旧 pickle 路径 / 骰子行为 / review 三态）
+
 ## [1.10.0] - 2026-12-04（P7：接口层）
 
 ### Added

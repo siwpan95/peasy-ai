@@ -1,8 +1,7 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 – P7 已完成（1.2.0 – 1.10.0）；P8 前置「质量契约 + facade + 桥接」已完成（1.8.0）；
-> P9 待推进；P8 剩余「`packs/quality` 收口 + `ai/*` 别名」
-> **版本**：v1.9 ／ 2026-12-04
+> **状态**：P0 – P8 已完成（1.2.0 – 1.11.0）；P9 待推进
+> **版本**：v2.0 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1393,16 +1392,19 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
 - 默认：`features.server=false`；监听回环 + 无 token 是唯一免配置组合
 - 实现取舍：不引 FastAPI/uvicorn —— 零依赖是底线；生产部署前置反向代理即可
 
-### 16.10 P8 · 领域包
+### 16.10 P8 · 领域包 —— ✅ 已完成（1.11.0）
 
 - `packs/manifest.py` + `loader.py` + `schema/pack.schema.json`
-- `packs/narrative`（迁 `engine/`，加 schema 校验、图导出、存档迁移）
-- `packs/trpg`（迁 `trpg/` + `paotuan/`，加规则引擎接口、角色卡/模组 schema）
-- `packs/quality`（迁判定/校准/模型注册/规则门，统一 `review()`）
-- 旧路径全部留别名
-- 验收：`story` / `paotuan` / `trpg` / `quality` 行为与 1.x 一致；
-  领域包可被第三方按同一 manifest 注册
-- 默认：三个包都随核心分发，行为不变
+- `packs/narrative`（迁 `engine/`）、`packs/trpg`（迁 `trpg/` + `paotuan/`）、
+  `packs/quality`（迁判定/校准/模型注册/规则门，统一 `review()`）
+- 旧路径全部留别名（复制同一批对象，`is` 成立、旧 pickle 可加载）
+- 验收结果：`story` / `trpg` / `paotuan` 行为由 `selfcheck` 与 `tests/test_engine.py`
+  守住；`quality` 由契约测试与 ai-dacao 实测守住（升级后 eval 数字不变）；
+  第三方包按同一 manifest 注册，`tests/test_packs.py` 用临时包验证 `setup()` 被调用
+- 默认：三个包随核心分发，行为不变
+- 未做（如实）：PLAN 里 `narrative` 的「图导出 / 存档迁移」与 `trpg` 的
+  「角色卡/模组 schema 校验」本次未加 —— 它们需要新的数据契约，
+  属于 P9 与领域包迭代，不在「搬迁 + 别名」这条线里硬塞
 
 ### 16.11 P9 · 生态与 2.0
 

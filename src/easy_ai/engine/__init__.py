@@ -1,15 +1,9 @@
+"""已迁至 ``easy_ai.packs.narrative``；此处保留旧路径别名（P8 收口）。
+
+别名不做转发包装，直接复制同一批对象，因此 ``is`` 判断与 pickle 的旧路径
+（``G:/repos/peasy-ai/src/easy_ai/engine/__init__.py``）都能继续解析；新代码请 import ``easy_ai.packs.narrative``。
 """
-叙事引擎：事件调度、条件求值、属性管理、数据加载。
+import importlib as _importlib
 
-所有名称（属性名、角色名、场景ID）来自 JSON 配置，代码零硬编码。
-"""
-
-from .models import Scene, Option, GameState
-from .conditions import ConditionEvaluator
-from .core import NarrativeEngine
-from .data_loader import DataLoader
-
-__all__ = [
-    "Scene", "Option", "GameState",
-    "ConditionEvaluator", "NarrativeEngine", "DataLoader",
-]
+_impl = _importlib.import_module("easy_ai.packs.narrative")
+globals().update({_name: _value for _name, _value in vars(_impl).items() if not _name.startswith("__")})

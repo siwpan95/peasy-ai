@@ -30,7 +30,7 @@ import os
 import sys
 from pathlib import Path
 
-# ── 包目录（含 ai/ engine/ config/ data/ paotuan/）────────────
+# ── 包目录（含 ai/ packs/ config/ data/）──────────────────────
 # 命名空间包：导入由 easy_ai 包自身保证，无需 sys.path 自举；
 # 安装后本目录即 site-packages/easy_ai，开发态即 src/easy_ai。
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -53,7 +53,7 @@ def _create_ai(config_path=None):
 
 def _create_engine(data_path=None):
     """创建 NarrativeEngine 实例。"""
-    from easy_ai.engine.core import NarrativeEngine
+    from easy_ai.packs.narrative.core import NarrativeEngine
     if data_path is None:
         data_path = str(PROJECT_ROOT / "data")
     cfg = str(PROJECT_ROOT / "config" / "default.json")
@@ -192,13 +192,13 @@ def cmd_story(args):
 
 def cmd_paotuan(args):
     """迷失之镜 TRPG 跑团。"""
-    launcher_path = PROJECT_ROOT / "paotuan" / "mirror_launcher.py"
+    launcher_path = PROJECT_ROOT / "packs" / "trpg" / "paotuan" / "mirror_launcher.py"
     if not launcher_path.exists():
         print(f"错误：找不到迷失之镜启动器（{launcher_path}）")
         sys.exit(1)
 
     # 将 paotuan 目录加入 sys.path 并启动
-    paotuan_dir = str(PROJECT_ROOT / "paotuan")
+    paotuan_dir = str(PROJECT_ROOT / "packs" / "trpg" / "paotuan")
     if paotuan_dir not in sys.path:
         sys.path.insert(0, paotuan_dir)
 
@@ -211,7 +211,7 @@ def cmd_paotuan(args):
 
 def cmd_trpg(args):
     """TRPG 工具箱。"""
-    from easy_ai.trpg.tools import DiceRoller, RandomTables, ProceduralGen, roll, random_npc, random_quest, random_loot
+    from easy_ai.packs.trpg.tools import DiceRoller, RandomTables, ProceduralGen, roll, random_npc, random_quest, random_loot
 
     sub = args.trpg_cmd
 
@@ -250,7 +250,7 @@ def cmd_trpg(args):
     elif sub == "place":
         count = args.count or 1
         for _ in range(count):
-            from easy_ai.trpg.tools import ProceduralGen
+            from easy_ai.packs.trpg.tools import ProceduralGen
             print(f"[地点] {ProceduralGen.place_name()}")
 
     elif sub == "enemy":
@@ -274,8 +274,8 @@ def cmd_train(args):
     """AI 训练模式：跑团事件 → AICore 知识。"""
     import random
     from easy_ai.ai.core import AICore
-    from easy_ai.trpg.trainer import AITrainer
-    from easy_ai.trpg.tools import DiceRoller, RandomTables
+    from easy_ai.packs.trpg.trainer import AITrainer
+    from easy_ai.packs.trpg.tools import DiceRoller, RandomTables
 
     ai = AICore()
     trainer = AITrainer(ai)
@@ -605,7 +605,7 @@ def cmd_demo(args):
 
     # TRPG 工具演示
     print("\n── TRPG 工具演示 ──")
-    from easy_ai.trpg.tools import DiceRoller, RandomTables, ProceduralGen
+    from easy_ai.packs.trpg.tools import DiceRoller, RandomTables, ProceduralGen
     print(f"  掷骰 3d6：{DiceRoller.roll('3d6')[0]}")
     print(f"  随机 NPC：{RandomTables.npc_name()}")
     print(f"  随机地名：{ProceduralGen.place_name()}")

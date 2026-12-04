@@ -1,14 +1,9 @@
-"""统一判定：review 与 select 共用一套角色逻辑。"""
-from __future__ import annotations
+"""已迁至 ``easy_ai.packs.quality.decision``；此处保留旧路径别名（P8 收口）。
 
-ROLE_ACCEPT = "accept"
-ROLE_AUDIT = "audit"
-ROLE_NEGATIVE = "negative"
+别名不做转发包装，直接复制同一批对象，因此 ``is`` 判断与 pickle 的旧路径
+（``G:/repos/peasy-ai/src/easy_ai/ai/decision.py``）都能继续解析；新代码请 import ``easy_ai.packs.quality.decision``。
+"""
+import importlib as _importlib
 
-
-def decide(label: str, confidence: float, threshold: float = 0.6) -> str:
-    if label == "good" and confidence >= threshold:
-        return ROLE_ACCEPT
-    if confidence < threshold:
-        return ROLE_AUDIT
-    return ROLE_NEGATIVE
+_impl = _importlib.import_module("easy_ai.packs.quality.decision")
+globals().update({_name: _value for _name, _value in vars(_impl).items() if not _name.startswith("__")})

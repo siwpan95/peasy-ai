@@ -77,6 +77,10 @@ class Runtime:
             "guards", "chain", lambda cfg=None: GuardChain.from_config(self.config)
         )
         self.context.register("planners", "single", SingleStepPlanner)
+        from easy_ai.packs import builtin_loader
+
+        self._packs = builtin_loader(self.context)
+        self._packs.load_all()
         self.context.register("checkpoints", "memory", MemoryCheckpointStore)
         self.context.register(
             "checkpoints",

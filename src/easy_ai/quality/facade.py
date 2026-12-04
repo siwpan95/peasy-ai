@@ -94,7 +94,7 @@ class QualityService:
         current = self.model_dir / "current.pkl"
         if not current.is_file():
             return
-        from ..ai.model_store import load_current
+        from ..packs.quality.model_store import load_current
 
         try:
             model = load_current(self.model_dir, self.model_dir.parent)
@@ -159,7 +159,7 @@ class QualityService:
         accept: Optional[float] = None,
         escalate: Optional[float] = None,
     ) -> Dict[str, Any]:
-        from ..ai.backend import PeasyBackend, route as route_decision
+        from ..packs.quality.backend import PeasyBackend, route as route_decision
 
         self._ensure_loaded()
         accept_threshold = float(

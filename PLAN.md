@@ -1,7 +1,8 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 – P8 已完成（1.2.0 – 1.11.0）；P9 待推进
-> **版本**：v2.0 ／ 2026-12-04
+> **状态**：P0 – P8 已完成（1.2.0 – 1.11.0）；P9 第一批（插件发现/信任/示例/指南）已完成（1.12.0）；
+> P9 剩余：六篇 guide、API reference、性能基线、extras 组合验收、2.0.0
+> **版本**：v2.1 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1406,15 +1407,19 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
   「角色卡/模组 schema 校验」本次未加 —— 它们需要新的数据契约，
   属于 P9 与领域包迭代，不在「搬迁 + 别名」这条线里硬塞
 
-### 16.11 P9 · 生态与 2.0
+### 16.11 P9 · 生态与 2.0 —— 🚧 进行中（第一批 1.12.0）
 
-- entry points `easy_ai.plugins`；本地插件目录 + allowlist + 信任提示
-- `plugins/` 官方示例（provider / tool / guard / pack 各一）
-- 文档：ARCHITECTURE / ADR / 六篇 guide / API reference
-- 性能：懒加载、索引缓存、批量嵌入、连接复用
-- 发布：2.0.0（PyPI + Gitee release）
-- 验收：干净 venv 三种 extras 组合安装；`peasy-ai doctor` 全绿；
-  文档代码块全可执行；性能预算全部达标
+**已完成**
+- entry points `easy_ai.plugins`；本地插件目录 + allowlist + 信任闸（`--trust` 单次放行）
+- 示例插件（provider / guard / 注册行为）+ `docs/PLUGINS.md`
+- CLI `plugin list|show|load`
+
+**剩余（未做，别当已完成）**
+- 官方示例还差 tool / pack 两个独立包（当前 tool 与 provider 在同一示例文件里）
+- 六篇分领域 guide、API reference 未写
+- 性能：索引缓存、批量嵌入、连接复用未做；当前只有「懒加载 + 导入预算」实测
+- 干净 venv 三种 extras 组合安装验收未跑
+- 因此**不发 2.0.0**，先发 1.12.0；2.0.0 等上面四项完成后再说
 
 ### 16.12 依赖图
 

@@ -7,7 +7,7 @@
 > **维护策略**：① 核心推进——持续投入、不允许冻结；随所属收敛点 / 流水线长期演进。
 > 投资组合统一分级索引（多机可查）：[组合分级决策索引 · allin 事实源](https://gitee.com/siwpan/allin/blob/master/docs/事实源/组合分级决策索引.md)。
 
-## 2.0 框架（P0 – P8 已落地）
+## 2.0 框架（P0 – P8 + 插件发现已落地）
 
 正在按 [PLAN.md](PLAN.md) 从「对话核心」升级为「本地优先的 AI 运行时」：
 12 层内核 + 能力插件 + 领域包，新能力默认关闭，旧 API 全部保留。
@@ -26,8 +26,9 @@
 | 可观测 | span（OTel GenAI 属性子集）、jsonl/memory/null 导出、键名脱敏、内容默认只留长度、`trace doctor` 字段体检 |
 | 接口层 | HTTP 服务（标准库，零依赖）：OpenAI 兼容 `/v1/chat/completions`（SSE 流式、可断点续传）、`/v1/models`、`/v1/embeddings`；单页调试面板；非回环无 token 拒绝启动 |
 | 领域包 | `packs/{quality,narrative,trpg}` + `peasy.pack/v1` 清单与加载器；旧路径（`ai.*` / `engine.*` / `trpg.*` / `paotuan.*`）全部留别名，旧 pickle 可加载 |
+| 插件 | entry point 组 `easy_ai.plugins` + 本地目录；发现不执行、加载要信任（allowlist / `--trust`）；`plugin`（list / show / load） |
 | 配置 v2 | `schema/config.schema.json`；v1 自动迁移；`PEASY__A__B` 环境变量覆盖 |
-| CLI | `doctor` / `init` / `config` / `model`（list/probe/chat）/ `memory`（list/search/stats/consolidate/export/forget/import-legacy）/ `index`（build/search/context/stats/drop）/ `tool`（list/schema/call/approve）/ `mcp`（list/connect/serve）/ `run` / `agent`（list/show/run）/ `runs`（list/show/resume/replay）/ `quality`（contract/manifest/classify/route/review/select/train/serve）/ `guard check` / `trace`（list/show/doctor）/ `eval`（run/compare/report）/ `serve` 可用；`plugin` 仍为桩 |
+| CLI | `doctor` / `init` / `config` / `model`（list/probe/chat）/ `memory`（list/search/stats/consolidate/export/forget/import-legacy）/ `index`（build/search/context/stats/drop）/ `tool`（list/schema/call/approve）/ `mcp`（list/connect/serve）/ `run` / `agent`（list/show/run）/ `runs`（list/show/resume/replay）/ `quality`（contract/manifest/classify/route/review/select/train/serve）/ `guard check` / `trace`（list/show/doctor）/ `eval`（run/compare/report）/ `serve` / `plugin`（list / show / load）可用；命令桩已清空 |
 | 导入预算 | `import easy_ai` 191ms → 约 6ms（包根惰性加载） |
 
 ```bash

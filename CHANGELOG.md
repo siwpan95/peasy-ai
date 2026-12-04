@@ -11,6 +11,28 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.12.0] - 2026-12-04（P9 第一批：插件发现）
+
+### Added
+
+- **插件发现** `easy_ai.plugins`：entry point 组 `easy_ai.plugins` + 本地目录（`plugins.paths`）；
+  `discover()` 只读元数据**不 import**，`load()` 才执行
+- **信任闸**：不在 `plugins.allow` 且未 `--trust` 的插件一律拒绝，并给出可操作提示；
+  导入失败记录在 `PluginInfo.error`，不抛栈
+- **CLI**：`plugin list|show|load`（`load` 会打印插件注册了哪些扩展点）
+- **示例**：`examples/plugins/demo.py`（provider / guard / 注册行为）+ `docs/PLUGINS.md`
+- 动态加载的本地插件会进 `sys.modules`，避免重复执行与相对导入失锚
+
+### Docs
+
+- `docs/PLUGINS.md`：发现 / 信任 / 四种扩展点 / 安全边界 / 自测
+- PLAN §16.11 标注 P9 首批完成与剩余项（六篇 guide、API reference、性能基线、2.0.0）
+
+### Tests
+
+- 479 passed（新增 13：发现不 import / 信任闸 / allowlist / 导入失败 / 本地加载 /
+  按文件名兜底 / CLI）
+
 ## [1.11.0] - 2026-12-04（P8：领域包收口）
 
 ### Added

@@ -18,9 +18,7 @@ from ..kernel.version import API_VERSION, VERSION, check_pyproject, distribution
 _OPTIONAL_DEPS = ("numpy", "jieba", "sklearn", "httpx", "fastapi", "uvicorn", "opentelemetry")
 
 # 命令 → 计划阶段（桩命令用）
-_STUBS = {
-    "plugin": "P9 生态",
-}
+_STUBS: dict = {}
 
 
 def _add_config_option(parser: argparse.ArgumentParser) -> None:
@@ -341,6 +339,24 @@ def add_subparsers(subparsers) -> None:
     p_serve.add_argument("--port", type=int, default=None, help="端口（默认取 server.port）")
     p_serve.add_argument("--token", default=None, help="Bearer token（非回环地址必填）")
     p_serve.set_defaults(_peasy_handler="serve")
+
+    # plugin
+    p_plugin = subparsers.add_parser("plugin", help="插件：发现 / 查看 / 加载（entry points: easy_ai.plugins）")
+    plugin_sub = p_plugin.add_subparsers(dest="plugin_cmd")
+    for name, help_text in (
+        ("list", "列出已发现的插件（只读元数据，不加载）"),
+        ("show", "查看某个插件的元数据"),
+        ("load", "加载插件并调用其 register/setup"),
+    ):
+        child = plugin_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name in ("show", "load"):
+            child.add_argument("name")
+        if name == "load":
+            child.add_argument("--trust", action="store_true", help="单次放行（不在 allowlist 时）")
+        if name == "list":
+            child.add_argument("--json", action="store_true")
+    p_plugin.set_defaults(_peasy_handler="plugin")
 
     # 桩命令
     for name in _STUBS:
@@ -1366,6 +1382,66 @@ def _cmd_serve(args: argparse.Namespace) -> bool:
     return True
 
 
+def _cmd_plugin(args: argparse.Namespace) -> bool:
+    from ..kernel.errors import ContractError, PeasyError
+    from ..plugins import registry_from_config
+
+    if not getattr(args, "plugin_cmd", None):
+        print("用法：peasy-ai plugin {list|show|load}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+
+    class _Recorder:
+        """一次性 CLI 会话里没有运行时上下文；记录 register 调用即可，方便核对插件行为。"""
+
+        def __init__(self) -> None:
+            self.entries: list = []
+
+        def register(self, kind, name, factory=None):  # noqa: ANN001
+            self.entries.append(f"{kind}:{name}")
+
+    context = _Recorder()
+    registry = registry_from_config(config, context)
+
+    if args.plugin_cmd == "list":
+        rows = registry.describe()
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return True
+        if not rows:
+            print("未发现插件（组 easy_ai.plugins；可用 plugins.paths 指向本地目录）")
+            return True
+        print(f"{'name':20} {'source':12} {'version':10} value")
+        for row in rows:
+            print(f"{row['name']:20} {row['source']:12} {row['version'] or '-':10} {row['value']}")
+        return True
+
+    if args.plugin_cmd == "show":
+        registry.discover()
+        info = registry.get(args.name)
+        if info is None:
+            print(f"未发现插件：{args.name}")
+            raise SystemExit(1)
+        print(json.dumps(info.to_dict(), ensure_ascii=False, indent=2))
+        return True
+
+    if args.plugin_cmd == "load":
+        try:
+            target = registry.load(args.name, trust=args.trust)
+        except PeasyError as exc:
+            print(f"[{exc.code}] {exc.message}")
+            raise SystemExit(1)
+        print(f"已加载 {args.name}（{type(target).__name__}）")
+        entries = getattr(context, "entries", [])
+        if entries:
+            print("注册：" + "、".join(str(item) for item in entries))
+        return True
+
+    print(f"未知子命令：{args.plugin_cmd}")
+    raise SystemExit(2)
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -1403,6 +1479,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_eval(args)
     if handler == "serve":
         return _cmd_serve(args)
+    if handler == "plugin":
+        return _cmd_plugin(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

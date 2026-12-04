@@ -1331,6 +1331,9 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
 
 ### 16.5 P3 · 知识层 —— ✅ 已完成（1.5.0）
 
+- 基线：30 题夹具金标 Recall@5 1.0 / MRR@5 1.0 / Top-1 1.0
+  （`eval/kb/` 6 篇夹具 + `eval/knowledge_gold.jsonl`；夹具结论，不外推生产）
+
 - `knowledge/{source,parse,chunk,bm25,vector,hybrid,rerank,query,citation,manifest}.py`
 - 后端：memory（默认）、sqlite FTS5；numpy/faiss/chroma/qdrant 适配器留接口
 - CLI：`index build|search|stats|drop`

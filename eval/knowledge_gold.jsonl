@@ -1,0 +1,30 @@
+{"query":"注册表 名称到工厂 优先级","expected":"architecture.md"}
+{"query":"Context resolve require 区别","expected":"architecture.md"}
+{"query":"配置分层 环境变量 覆盖","expected":"architecture.md"}
+{"query":"生命周期 requires 拓扑排序 回滚","expected":"architecture.md"}
+{"query":"事件总线 通配 主题 model.*","expected":"architecture.md"}
+{"query":"四种 provider mock local_tiny","expected":"model.md"}
+{"query":"路由策略 cost_first quality_first","expected":"model.md"}
+{"query":"单轮 token 预算 BudgetExceeded","expected":"model.md"}
+{"query":"结构化输出 修复环 JSON Schema","expected":"model.md"}
+{"query":"SSE NDJSON 流式 ChatDelta","expected":"model.md"}
+{"query":"工作记忆 分区 token 预算 压缩","expected":"memory.md"}
+{"query":"情景记忆 时间线 显著度","expected":"memory.md"}
+{"query":"语义记忆 valid_to 有效期 冲突","expected":"memory.md"}
+{"query":"巩固 去重 置信度 衰减","expected":"memory.md"}
+{"query":"隐私 导出 删除 审计 不记正文","expected":"memory.md"}
+{"query":"标题切块 chunk_document 重叠","expected":"knowledge.md"}
+{"query":"BM25 倒排索引 逆文档频率","expected":"knowledge.md"}
+{"query":"SQLite FTS5 bm25 排序","expected":"knowledge.md"}
+{"query":"RRF 融合 混合检索 排名","expected":"knowledge.md"}
+{"query":"引用 format_citations render_context","expected":"knowledge.md"}
+{"query":"ToolSpec risk scopes 权限","expected":"security.md"}
+{"query":"SubprocessSandbox 超时 杀进程树","expected":"security.md"}
+{"query":"审批令牌 参数哈希 防重放","expected":"security.md"}
+{"query":"审计日志 哈希链 脱敏","expected":"security.md"}
+{"query":"信任标签 注入 检索内容","expected":"security.md"}
+{"query":"doctor 诊断 --json 可选依赖","expected":"ops.md"}
+{"query":"config migrate v1 v2 旧键","expected":"ops.md"}
+{"query":"index build 增量 内容哈希","expected":"ops.md"}
+{"query":"memory export forget --yes 保留期","expected":"ops.md"}
+{"query":"python -m build twine MANIFEST sdist","expected":"ops.md"}

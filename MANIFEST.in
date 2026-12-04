@@ -5,3 +5,5 @@ include LICENSE
 include agent.contract.yml
 recursive-include docs *.md
 recursive-include schema *.json
+recursive-include eval *.md *.jsonl
+recursive-include tools *.py

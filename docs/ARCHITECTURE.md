@@ -91,7 +91,7 @@ peasy-ai config validate
 | `import easy_ai` | 191 ms | ~6 ms | ≤80 ms |
 | `AICore()` | — | 0.7 ms | ≤150 ms |
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
-| 测试 | 127 | 208 | 只增不减 |
+| 测试 | 127 | 209 | 只增不减 |
 
 ## 7. 下一步
 

@@ -11,6 +11,40 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.2.0] - 2026-12-04（P0：内核骨架）
+
+按 `PLAN.md` 启动 2.0 框架落地。本版**只加骨架，不改旧行为**。
+
+### Added
+
+- **12 层包骨架**：`kernel` / `models` / `nlu` / `knowledge` / `memory` /
+  `reasoning` / `actions` / `orchestration` / `guardrails` / `evaluation` /
+  `telemetry` / `interfaces` + `packs` / `compat`
+- **12 个核心 Protocol**：Component / ModelProvider / Tool / MemoryStore /
+  Retriever / IndexBackend / Guard / Planner / CheckpointStore / TraceExporter /
+  Pack / Transport
+- **内核设施**：泛型注册表、服务容器、事件总线、分层配置、特性开关、错误分类、
+  生命周期（拓扑启动 + 失败回滚）、版本核对
+- **配置 v2**：`schema/config.schema.json`；v1 配置自动迁移；环境变量覆盖
+  `PEASY__SECTION__KEY`；`${env:}` / `${file:}` / `${secret:}` 密钥引用
+- **CLI 骨架**：`doctor` / `init` / `config show|validate|explain|migrate` 可用；
+  `run` / `agent` / `serve` / `tool` / `mcp` / `index` / `memory` / `eval` /
+  `trace` / `plugin` / `model` / `quality` 注册为桩，退出码 2
+- **新增测试**：内核契约、配置迁移、CLI 面、导入预算、API 快照、无盘符扫描
+
+### Changed
+
+- 包根改为惰性导入：`import easy_ai` 从 191ms 降到约 14ms
+- 日志控制台输出改到 stderr，避免污染 `doctor --json` 与管道输出
+- 版本号统一为 1.2.0（修掉 `__version__` 1.0.1 与 `pyproject` 1.1.0 的漂移）
+- `AICore.VERSION` 同步为 1.2.0
+
+### Compatibility
+
+- `AICore` / `create` / `from_dict` / `ConfigLoader` / `MemoryStore` /
+  `ResponsePipeline` / `SessionManager` / `IntentClassifier` 全部保持可用
+- 旧 127 项测试路径不变
+
 ## [1.0.1] - 2026-10-21
 
 《四境》纪录片项目压测反哺：`tests/smoke_easy_ai.py` 66/81 → 81/81，

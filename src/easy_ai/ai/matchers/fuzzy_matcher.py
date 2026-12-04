@@ -48,7 +48,7 @@ class FuzzyMatcher(BaseMatcher):
     def _try_load_tfidf(self):
         """探测可选依赖（TF-IDF 增强路径）。
 
-        ⚠️ 只 `import jieba` 成功并不代表可用 —— 本机 `E:\\Python314` 里装的是
+        ⚠️ 只 `import jieba` 成功并不代表可用 —— 某台机器的 Python 3.14 环境里装的是
         一个**不完整**的 jieba（有 `cut` 但无 `lcut`），会在真正分词时才抛
         AttributeError。故这里显式校验所需属性，探测失败即整体降级。
         """

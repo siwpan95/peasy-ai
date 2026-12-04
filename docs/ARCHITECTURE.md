@@ -1,0 +1,99 @@
+# peasy-ai 架构（P0 骨架）
+
+> 本文件是 `PLAN.md` 的工程落地说明，随阶段更新。
+> 当前状态：**P0 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架已落地；
+> 所有新能力默认关闭，旧 127 项测试与 `selfcheck.py` 保持全绿。
+
+## 1. 分层
+
+| 层 | 包 | 职责 | P0 状态 |
+|---|---|---|---|
+| L0 | `kernel/` | 契约、注册表、容器、事件、配置、开关、错误、生命周期、版本 | ✅ |
+| L1 | `models/` | provider、路由、结构化输出、工具调用、计量 | 协议 + Null |
+| L2 | `nlu/` | 归一化、意图、槽位、改写、校准 | 协议 + 最小实现 |
+| L3 | `knowledge/` | 摄取、切块、BM25、向量、融合、重排、引用 | 协议 + Null |
+| L4 | `memory/` | 工作 / 会话 / 情景 / 语义 / 程序 / 画像 | 协议 + Null |
+| L5 | `reasoning/` | 规划、校验、分解、预算、反思 | 单步规划器 |
+| L6 | `actions/` | 工具、权限、沙箱、审批、MCP、A2A、技能 | 协议 + 默认拒绝 |
+| L7 | `orchestration/` | 图、检查点、运行时、Agent、多智能体、调度 | 内存检查点 |
+| L8 | `guardrails/` | 输入 / 输出 / 策略 / 污点 / 审计 | 默认放行 |
+| L9 | `evaluation/` | 数据集、指标、judge、harness、报告、回放 | 数据集结构 |
+| L10 | `telemetry/` | span、trace、metrics、脱敏、诊断 | span + Null 导出 |
+| L11 | `interfaces/` | CLI / HTTP / OpenAI 兼容 / Web UI | CLI 骨架 |
+| — | `packs/` | 领域包清单与加载器 | 清单 + 加载器 |
+| — | `compat/` | 旧路径别名与弃用告警 | 机制 |
+
+依赖方向只向下。跨层调用通过 `Context` 的注册表与事件总线，不 import 具体实现。
+
+## 2. 一次请求（目标形态）
+
+```
+接口 → 输入护栏 → 路由 ─┬─ 快速路径（缓存/记忆/规则/小模型）
+                        ├─ RAG（检索→融合→重排→引用）
+                        └─ Agent（计划→行动→观察→反思）
+                              ↓
+                        上下文构建（预算/压缩/分区）
+                              ↓
+                        模型 provider（本地/远程/流式）
+                              ↓
+                        输出护栏 → 记忆写入 → 响应
+```
+
+P0 尚未接线路由；旧路径仍走 `ResponsePipeline` 的 6 阶段。
+
+## 3. 扩展点
+
+| 想扩展 | 注册位置 | 实现协议 |
+|---|---|---|
+| 模型 | `context.register("models", name, factory)` | `ModelProvider` |
+| 工具 | `context.register("tools", name, factory)` | `Tool` |
+| 记忆后端 | `context.register("memory", name, factory)` | `MemoryStore` |
+| 检索 / 索引 | `context.register("retrievers"/"index", ...)` | `Retriever` / `IndexBackend` |
+| 护栏 | `context.register("guards", ...)` | `Guard` |
+| 规划器 | `context.register("planners", ...)` | `Planner` |
+| 检查点 | `context.register("stores", ...)` | `CheckpointStore` |
+| 导出器 | `context.register("exporters", ...)` | `TraceExporter` |
+| 领域包 | `easy_ai.packs.PackManifest` | `Pack` |
+
+第三方入口约定：`easy_ai.plugins` entry point，指向 `register(registry)`。
+
+## 4. 配置优先级
+
+```
+代码默认值 → ~/.peasy/config.json → 项目 peasy.config.json
+          → config/profiles/<name>.json → PEASY__A__B 环境变量 → CLI 参数
+```
+
+- 未知键告警、类型错误报路径；
+- `${env:NAME}` / `${file:path}` / `${secret:NAME}` 只在用点解析，不落日志；
+- v1 配置自动迁移，旧键（`rules` / `safety` / `matchers`）原样保留。
+
+## 5. 默认关闭矩阵（P0）
+
+所有 `features.*` 均为 `false`。不配置任何新段时：
+`AICore()` 仍走规则 / 记忆 / 马尔科夫 / TextCNN，`respond()` 行为与 1.1.0 一致。
+
+打开某个能力的最小步骤：
+
+```bash
+peasy-ai init                 # 生成 peasy.config.json
+peasy-ai config explain features.rag
+# 编辑 features.rag=true，并配置 knowledge.sources
+peasy-ai config validate
+```
+
+## 6. 性能基线
+
+| 指标 | 1.1.0 | P0 | 预算 |
+|---|---:|---:|---:|
+| `import easy_ai` | 191 ms | ~14 ms | ≤80 ms |
+| `AICore()` | — | 0.7 ms | ≤150 ms |
+| 测试 | 127 | 166 | 只增不减 |
+
+## 7. 下一步
+
+- P1：mock / local_tiny / openai_compat / ollama 四个 provider，路由与预算；
+- P2：五层记忆与 JSON/SQLite store；
+- P3：BM25 + 混合检索 + 引用。
+
+阶段门与验收见 `PLAN.md` §16。

@@ -7,6 +7,26 @@
 > **维护策略**：① 核心推进——持续投入、不允许冻结；随所属收敛点 / 流水线长期演进。
 > 投资组合统一分级索引（多机可查）：[组合分级决策索引 · allin 事实源](https://gitee.com/siwpan/allin/blob/master/docs/事实源/组合分级决策索引.md)。
 
+## 2.0 框架（P0 已落地）
+
+正在按 [PLAN.md](PLAN.md) 从「对话核心」升级为「本地优先的 AI 运行时」：
+12 层内核 + 能力插件 + 领域包，新能力默认关闭，旧 API 全部保留。
+
+| 已落地 | 说明 |
+|---|---|
+| 内核 | 契约、注册表、容器、事件、配置、开关、生命周期、版本 |
+| 配置 v2 | `schema/config.schema.json`；v1 自动迁移；`PEASY__A__B` 环境变量覆盖 |
+| CLI 骨架 | `doctor` / `init` / `config`（show/validate/explain/migrate）可用；其余命令注册为桩 |
+| 导入预算 | `import easy_ai` 191ms → 约 14ms（包根惰性加载） |
+
+```bash
+pip install -e .
+peasy-ai doctor
+peasy-ai config validate
+```
+
+架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，阶段路线见 [PLAN.md](PLAN.md) §16。
+
 [![PyPI version](https://img.shields.io/pypi/v/peasy-ai)](https://pypi.org/project/peasy-ai/)
 [![Python versions](https://img.shields.io/pypi/pyversions/peasy-ai)](https://pypi.org/project/peasy-ai/)
 [![License](https://img.shields.io/pypi/l/peasy-ai)](https://pypi.org/project/peasy-ai/)

@@ -1,0 +1,244 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://gitee.com/siwpan/peasy-ai/schema/config.schema.json",
+  "title": "peasy-ai 配置",
+  "description": "2.0 配置契约：所有新能力默认关闭；未知键允许但会告警。",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "string", "enum": ["2.0"], "default": "2.0" },
+    "profile": { "type": "string", "default": "local" },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "mode": { "type": "string", "enum": ["hybrid", "fast", "agent"], "default": "hybrid" },
+        "max_steps": { "type": "integer", "minimum": 1, "default": 8 },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 60 },
+        "workspace": { "type": "string", "default": "." }
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": { "type": "boolean" },
+      "properties": {
+        "llm": { "type": "boolean", "default": false },
+        "rag": { "type": "boolean", "default": false },
+        "tools": { "type": "boolean", "default": false },
+        "mcp": { "type": "boolean", "default": false },
+        "a2a": { "type": "boolean", "default": false },
+        "graph": { "type": "boolean", "default": false },
+        "multiagent": { "type": "boolean", "default": false },
+        "episodic_memory": { "type": "boolean", "default": false },
+        "semantic_memory": { "type": "boolean", "default": false },
+        "guard_model": { "type": "boolean", "default": false },
+        "pii_redaction": { "type": "boolean", "default": false },
+        "telemetry": { "type": "boolean", "default": false },
+        "server": { "type": "boolean", "default": false },
+        "web_ui": { "type": "boolean", "default": false },
+        "plugin_discovery": { "type": "boolean", "default": false }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "default": { "type": "string", "default": "local-tiny" },
+        "providers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string" },
+              "enabled": { "type": "boolean", "default": false },
+              "base_url": { "type": "string" },
+              "api_key": { "type": "string" },
+              "model": { "type": "string" },
+              "timeout_s": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        "router": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "strategy": {
+              "type": "string",
+              "enum": ["manual", "cost_first", "quality_first", "latency_first", "round_robin"],
+              "default": "manual"
+            },
+            "fallback": { "type": "array", "items": { "type": "string" }, "default": [] },
+            "budget": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "max_tokens_per_turn": { "type": "integer", "minimum": 0, "default": 4096 },
+                "max_cost_per_day": { "type": "number", "minimum": 0, "default": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "sources": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "chunk": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "strategy": { "type": "string", "enum": ["fixed", "paragraph", "heading", "semantic", "parent_child"], "default": "heading" },
+            "size": { "type": "integer", "minimum": 1, "default": 800 },
+            "overlap": { "type": "integer", "minimum": 0, "default": 80 }
+          }
+        },
+        "index": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "backend": { "type": "string", "default": "memory" },
+            "path": { "type": "string", "default": ".peasy/index.sqlite3" }
+          }
+        },
+        "retrieval": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "mode": { "type": "string", "enum": ["bm25", "vector", "hybrid"], "default": "hybrid" },
+            "top_k": { "type": "integer", "minimum": 1, "default": 8 },
+            "rerank": { "type": "boolean", "default": false }
+          }
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "session": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "max_history": { "type": "integer", "minimum": 0, "default": 10 },
+            "ttl_minutes": { "type": "integer", "minimum": 1, "default": 30 }
+          }
+        },
+        "episodic": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "store": { "type": "string", "default": "json" }
+          }
+        },
+        "semantic": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "store": { "type": "string", "default": "json" },
+            "decay_days": { "type": "integer", "minimum": 1, "default": 90 }
+          }
+        },
+        "consolidate": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "schedule": { "type": "string", "enum": ["manual", "hourly", "daily"], "default": "manual" }
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "allow": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "deny": { "type": "array", "items": { "type": "string" }, "default": ["exec", "pay"] },
+        "approval": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "mode": { "type": "string", "enum": ["ask", "auto", "deny"], "default": "ask" },
+            "ttl_s": { "type": "integer", "minimum": 1, "default": 300 }
+          }
+        },
+        "sandbox": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "type": { "type": "string", "enum": ["subprocess", "none"], "default": "subprocess" },
+            "network": { "type": "boolean", "default": false },
+            "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 10 }
+          }
+        }
+      }
+    },
+    "guardrails": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "input": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "max_chars": { "type": "integer", "minimum": 1, "default": 8000 },
+            "injection": { "type": "string", "enum": ["off", "rules", "model"], "default": "rules" }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "pii": { "type": "boolean", "default": false },
+            "citation_required": { "type": "boolean", "default": false }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "path": { "type": "string", "default": ".peasy/audit.jsonl" }
+          }
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "exporter": { "type": "string", "enum": ["jsonl", "console", "otlp-http-json"], "default": "jsonl" },
+        "path": { "type": "string", "default": ".peasy/traces.jsonl" },
+        "capture_content": { "type": "boolean", "default": false }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "host": { "type": "string", "default": "127.0.0.1" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8765 }
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "discovery": { "type": "boolean", "default": false },
+        "paths": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "allow": { "type": "array", "items": { "type": "string" }, "default": [] }
+      }
+    }
+  }
+}

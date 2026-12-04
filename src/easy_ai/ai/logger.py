@@ -50,8 +50,8 @@ def setup_logging(
     if root.handlers:
         return root
 
-    # 控制台 handler
-    console = logging.StreamHandler(sys.stdout)
+    # 控制台 handler：走 stderr，避免污染 `--json` / 管道输出
+    console = logging.StreamHandler(sys.stderr)
     console.setLevel(logging.DEBUG if verbose else level)
     console.setFormatter(logging.Formatter(_CONSOLE_FMT, datefmt="%H:%M:%S"))
     root.addHandler(console)

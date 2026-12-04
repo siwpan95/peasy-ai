@@ -1,0 +1,381 @@
+"""分层配置：默认值 → 用户文件 → profile → 环境变量 → 显式覆盖。
+
+设计要点：
+- 未知键只告警不报错（向前兼容）；
+- 每个生效值都能回答「来自哪里」（``explain``）；
+- 密钥用 ``${env:NAME}`` / ``${file:path}`` / ``${secret:NAME}`` 引用，日志不落明文；
+- v1 配置（无 ``schema_version`` / ``1.0``）自动迁移到 v2，不丢旧键。
+"""
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .errors import ConfigError
+
+_log = logging.getLogger(__name__)
+
+SCHEMA_VERSION = "2.0"
+
+DEFAULTS: Dict[str, Any] = {
+    "schema_version": SCHEMA_VERSION,
+    "profile": "local",
+    "runtime": {
+        "mode": "hybrid",
+        "max_steps": 8,
+        "timeout_s": 60,
+        "workspace": ".",
+    },
+    "features": {
+        "llm": False,
+        "rag": False,
+        "tools": False,
+        "mcp": False,
+        "a2a": False,
+        "graph": False,
+        "multiagent": False,
+        "episodic_memory": False,
+        "semantic_memory": False,
+        "guard_model": False,
+        "pii_redaction": False,
+        "telemetry": False,
+        "server": False,
+        "web_ui": False,
+        "plugin_discovery": False,
+    },
+    "models": {
+        "default": "local-tiny",
+        "providers": {
+            "local-tiny": {"type": "local_tiny", "enabled": True},
+        },
+        "router": {
+            "strategy": "manual",
+            "fallback": [],
+            "budget": {"max_tokens_per_turn": 4096, "max_cost_per_day": 0},
+        },
+    },
+    "knowledge": {
+        "enabled": False,
+        "sources": [],
+        "chunk": {"strategy": "heading", "size": 800, "overlap": 80},
+        "index": {"backend": "memory", "path": ".peasy/index.sqlite3"},
+        "retrieval": {"mode": "hybrid", "top_k": 8, "rerank": False},
+    },
+    "memory": {
+        "session": {"enabled": True, "max_history": 10, "ttl_minutes": 30},
+        "episodic": {"enabled": False, "store": "json"},
+        "semantic": {"enabled": False, "store": "json", "decay_days": 90},
+        "consolidate": {"enabled": False, "schedule": "manual"},
+    },
+    "tools": {
+        "enabled": False,
+        "allow": [],
+        "deny": ["exec", "pay"],
+        "approval": {"mode": "ask", "ttl_s": 300},
+        "sandbox": {"type": "subprocess", "network": False, "timeout_s": 10},
+    },
+    "guardrails": {
+        "input": {"max_chars": 8000, "injection": "rules"},
+        "output": {"pii": False, "citation_required": False},
+        "audit": {"enabled": False, "path": ".peasy/audit.jsonl"},
+    },
+    "telemetry": {
+        "enabled": False,
+        "exporter": "jsonl",
+        "path": ".peasy/traces.jsonl",
+        "capture_content": False,
+    },
+    "server": {"enabled": False, "host": "127.0.0.1", "port": 8765},
+    "plugins": {"discovery": False, "paths": [], "allow": []},
+}
+
+_SECRET_PATTERN = re.compile(r"^\$\{(env|file|secret):([^}]+)\}$")
+_ENV_PREFIX = "PEASY__"
+_TELEMETRY_EXPORTERS = {"jsonl", "console", "otlp-http-json"}
+
+
+def _deep_merge(
+    base: Dict[str, Any],
+    patch: Dict[str, Any],
+    source: str,
+    path: str,
+    sources: Dict[str, str],
+) -> Dict[str, Any]:
+    """把 patch 合并进 base；list 替换，dict 递归。"""
+    for key, value in patch.items():
+        child = f"{path}.{key}" if path else key
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            _deep_merge(base[key], value, source, child, sources)
+        else:
+            base[key] = copy.deepcopy(value)
+            sources[child] = source
+    return base
+
+
+def _parse_env_value(raw: str) -> Any:
+    text = raw.strip()
+    if not text:
+        return ""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return raw
+
+
+@dataclass
+class ValidationResult:
+    errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+    def __bool__(self) -> bool:
+        return self.ok
+
+
+class Config:
+    """一份已合并、可解释、可校验的配置。"""
+
+    def __init__(self, data: Dict[str, Any], sources: Optional[Dict[str, str]] = None,
+                 path: Optional[str] = None) -> None:
+        self.data = data
+        self._sources = dict(sources or {"*": "runtime"})
+        self.path = path
+
+    # ------------------------------------------------------------------
+    # 加载
+    # ------------------------------------------------------------------
+    @classmethod
+    def load(
+        cls,
+        path: Optional[str] = None,
+        *,
+        overrides: Optional[Dict[str, Any]] = None,
+        use_env: bool = True,
+        profile: Optional[str] = None,
+    ) -> "Config":
+        data: Dict[str, Any] = copy.deepcopy(DEFAULTS)
+        sources: Dict[str, str] = {key: "defaults" for key in DEFAULTS}
+
+        resolved: Optional[Path] = Path(path).expanduser() if path else None
+        if resolved and resolved.is_file():
+            raw = cls._read_json(resolved)
+            raw = cls._migrate(raw, str(resolved))
+            _deep_merge(data, raw, str(resolved), "", sources)
+        elif resolved:
+            raise ConfigError(f"配置文件不存在：{resolved}")
+
+        profile_name = profile or data.get("profile") or "local"
+        profile_file = cls._profile_path(resolved, profile_name)
+        if profile_file and profile_file.is_file():
+            raw = cls._read_json(profile_file)
+            raw = cls._migrate(raw, str(profile_file))
+            _deep_merge(data, raw, str(profile_file), "", sources)
+            data["profile"] = profile_name
+
+        if use_env:
+            cls._apply_env(data, sources)
+
+        if overrides:
+            _deep_merge(data, copy.deepcopy(overrides), "overrides", "", sources)
+
+        data["schema_version"] = SCHEMA_VERSION
+        return cls(data, sources, path=str(resolved) if resolved else None)
+
+    @staticmethod
+    def _read_json(path: Path) -> Dict[str, Any]:
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ConfigError(f"读取配置失败：{path}：{exc}") from exc
+        if not isinstance(payload, dict):
+            raise ConfigError(f"配置根节点必须是对象：{path}")
+        return payload
+
+    @staticmethod
+    def _profile_path(base: Optional[Path], profile: str) -> Optional[Path]:
+        if not profile or profile == "local":
+            return None
+        root = base.parent if base else Path.cwd()
+        return root / "config" / "profiles" / f"{profile}.json"
+
+    @staticmethod
+    def _migrate(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
+        """v1 → v2：补 features / runtime 等段，保留 rules / safety 等旧键。"""
+        version = str(raw.get("schema_version", "1.0"))
+        if version == SCHEMA_VERSION:
+            return raw
+        if version not in {"1.0", "0.0", "1"}:
+            _log.warning("未知配置版本 %s（%s），按 v1 迁移", version, source)
+        migrated = copy.deepcopy(raw)
+        migrated.setdefault("features", copy.deepcopy(DEFAULTS["features"]))
+        migrated.setdefault("runtime", copy.deepcopy(DEFAULTS["runtime"]))
+        migrated["schema_version"] = SCHEMA_VERSION
+        return migrated
+
+    @classmethod
+    def _apply_env(cls, data: Dict[str, Any], sources: Dict[str, str]) -> None:
+        for key, raw in os.environ.items():
+            if not key.startswith(_ENV_PREFIX):
+                continue
+            parts = [part.lower() for part in key[len(_ENV_PREFIX):].split("__") if part]
+            if not parts:
+                continue
+            cursor: Dict[str, Any] = data
+            for part in parts[:-1]:
+                node = cursor.get(part)
+                if not isinstance(node, dict):
+                    node = {}
+                    cursor[part] = node
+                cursor = node
+            cursor[parts[-1]] = _parse_env_value(raw)
+            sources[".".join(parts)] = f"env:{key}"
+
+    # ------------------------------------------------------------------
+    # 访问
+    # ------------------------------------------------------------------
+    def get(self, path: str, default: Any = None) -> Any:
+        cursor: Any = self.data
+        for part in path.split(".") if path else []:
+            if not isinstance(cursor, dict) or part not in cursor:
+                return default
+            cursor = cursor[part]
+        return cursor
+
+    def require(self, path: str) -> Any:
+        sentinel = object()
+        value = self.get(path, sentinel)
+        if value is sentinel:
+            raise ConfigError(f"缺少必需配置项：{path}")
+        return value
+
+    def section(self, name: str) -> Dict[str, Any]:
+        value = self.data.get(name, {})
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def sources(self) -> Dict[str, str]:
+        """点号路径 → 来源（defaults / 文件 / env / overrides）。"""
+        return dict(self._sources)
+
+    def explain(self, path: str) -> Dict[str, Any]:
+        source = self._sources.get(path)
+        if source is None:
+            prefix = ".".join(path.split(".")[:-1])
+            while prefix and source is None:
+                source = self._sources.get(prefix)
+                prefix = ".".join(prefix.split(".")[:-1])
+        return {"path": path, "value": self.get(path), "source": source or "defaults"}
+
+    def with_overrides(self, patch: Dict[str, Any]) -> "Config":
+        data = copy.deepcopy(self.data)
+        sources = dict(self._sources)
+        _deep_merge(data, copy.deepcopy(patch), "overrides", "", sources)
+        return Config(data, sources, path=self.path)
+
+    # ------------------------------------------------------------------
+    # 校验
+    # ------------------------------------------------------------------
+    def validate(self) -> ValidationResult:
+        result = ValidationResult()
+        known = set(DEFAULTS)
+        for key in self.data:
+            if key not in known:
+                result.warnings.append(f"未知顶层配置段：{key}")
+
+        features = self.data.get("features")
+        if not isinstance(features, dict):
+            result.errors.append("features 必须是对象")
+        else:
+            for name, value in features.items():
+                if not isinstance(value, bool):
+                    result.errors.append(f"features.{name} 必须是布尔值")
+
+        runtime = self.section("runtime")
+        if not isinstance(runtime.get("max_steps"), int) or runtime.get("max_steps", 0) < 1:
+            result.errors.append("runtime.max_steps 必须是 >=1 的整数")
+        if not isinstance(runtime.get("timeout_s"), (int, float)) or runtime.get("timeout_s", 0) <= 0:
+            result.errors.append("runtime.timeout_s 必须是正数")
+
+        providers = self.get("models.providers", {})
+        if not isinstance(providers, dict):
+            result.errors.append("models.providers 必须是对象")
+        else:
+            for name, cfg in providers.items():
+                if not isinstance(cfg, dict):
+                    result.errors.append(f"models.providers.{name} 必须是对象")
+                elif not isinstance(cfg.get("type"), str):
+                    result.errors.append(f"models.providers.{name}.type 必须是字符串")
+
+        chunk = self.section("knowledge").get("chunk", {})
+        size = chunk.get("size", 0)
+        overlap = chunk.get("overlap", 0)
+        if not isinstance(size, int) or size <= 0:
+            result.errors.append("knowledge.chunk.size 必须是正整数")
+        if not isinstance(overlap, int) or overlap < 0:
+            result.errors.append("knowledge.chunk.overlap 必须是 >=0 的整数")
+        elif isinstance(size, int) and overlap >= size:
+            result.errors.append("knowledge.chunk.overlap 必须小于 size")
+
+        port = self.get("server.port")
+        if not isinstance(port, int) or not 1 <= port <= 65535:
+            result.errors.append("server.port 必须是 1-65535 的整数")
+
+        exporter = self.get("telemetry.exporter")
+        if exporter not in _TELEMETRY_EXPORTERS:
+            result.errors.append(
+                f"telemetry.exporter 必须是 {sorted(_TELEMETRY_EXPORTERS)} 之一"
+            )
+
+        paths = self.get("plugins.paths")
+        if not isinstance(paths, list):
+            result.errors.append("plugins.paths 必须是列表")
+
+        return result
+
+    # ------------------------------------------------------------------
+    # 密钥
+    # ------------------------------------------------------------------
+    @staticmethod
+    def resolve_secret(value: Any) -> Any:
+        """解析 ``${env:NAME}`` / ``${file:path}`` / ``${secret:NAME}``。
+
+        ``secret`` 先查环境变量，再回退到同名 ``env``；找不到返回空串。
+        """
+        if not isinstance(value, str):
+            return value
+        match = _SECRET_PATTERN.match(value.strip())
+        if not match:
+            return value
+        kind, target = match.group(1), match.group(2)
+        if kind in {"env", "secret"}:
+            return os.environ.get(target, "")
+        try:
+            return Path(target).expanduser().read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    # ------------------------------------------------------------------
+    # 输出
+    # ------------------------------------------------------------------
+    def to_dict(self) -> Dict[str, Any]:
+        return copy.deepcopy(self.data)
+
+    def save(self, path: str) -> None:
+        target = Path(path).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            json.dump(self.data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+
+    def __repr__(self) -> str:
+        return f"<Config schema={self.data.get('schema_version')} profile={self.data.get('profile')}>"

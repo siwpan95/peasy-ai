@@ -712,6 +712,10 @@ def build_parser():
     # ── demo ────────────────────────────────────────────────
     p_demo = subparsers.add_parser("demo", help="运行所有演示（兼容旧行为）")
 
+    # ── 框架命令（doctor / config / init + 各层桩）──────────
+    from easy_ai.interfaces.cli import add_subparsers as _add_framework_subparsers
+    _add_framework_subparsers(subparsers)
+
     # ── 全局选项 ────────────────────────────────────────────
     parser.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
                        default="INFO", help="日志级别（默认：INFO）")
@@ -734,6 +738,11 @@ def main():
     if not args.command:
         parser.print_help()
         sys.exit(0)
+
+    # 框架命令（doctor / config / init / 各层桩）优先处理
+    from easy_ai.interfaces.cli import dispatch as _dispatch_framework
+    if _dispatch_framework(args):
+        return
 
     # 调度子命令
     handlers = {

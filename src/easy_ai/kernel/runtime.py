@@ -47,6 +47,7 @@ class Runtime:
         from easy_ai.guardrails import AllowAllGuard
         from easy_ai.knowledge import NullIndex, NullRetriever
         from easy_ai.memory import MemoryManager, NullMemory
+        from easy_ai.orchestration import JsonCheckpointStore, MemoryCheckpointStore
         from easy_ai.models import NullProvider
         from easy_ai.models.providers import PROVIDERS
         from easy_ai.reasoning import SingleStepPlanner
@@ -71,6 +72,14 @@ class Runtime:
         self.context.register("retrievers", "null", NullRetriever)
         self.context.register("guards", "allow", AllowAllGuard)
         self.context.register("planners", "single", SingleStepPlanner)
+        self.context.register("checkpoints", "memory", MemoryCheckpointStore)
+        self.context.register(
+            "checkpoints",
+            "json",
+            lambda cfg=None: JsonCheckpointStore(
+                {"dir": self.config.get("orchestration.checkpoint.dir", ".peasy/runs")}
+            ),
+        )
         self.context.register("exporters", "null", NullExporter)
 
         if self.context.tracer is None:

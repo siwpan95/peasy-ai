@@ -1,0 +1,8 @@
+{
+  "name": "demo",
+  "steps": [
+    { "name": "seed", "set": { "n": "6" } },
+    { "name": "calc", "tool": "math_eval", "args": { "expression": "{n}*7" }, "as": "product" },
+    { "name": "summary", "template": "n={n}, product={product}" }
+  ]
+}

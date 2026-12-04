@@ -1,7 +1,7 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 / P1 / P2 / P3 / P4 已完成（1.2.0 – 1.6.0，2026-12-04）；P5 起待推进
-> **版本**：v1.5 ／ 2026-12-04
+> **状态**：P0 – P5 已完成（1.2.0 – 1.7.0，2026-12-04）；P6 起待推进
+> **版本**：v1.6 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1354,15 +1354,18 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
   因此跨进程复用同一令牌同样被拒；`mcp serve` 的 `tools/call` 复用同一执行器，
   权限/审批/审计对 MCP 调用一体生效
 
-### 16.7 P5 · 编排层
+### 16.7 P5 · 编排层 —— ✅ 已完成（1.7.0）
 
 - `orchestration/{graph,checkpoint,runtime,agents,multi,workflow,scheduler}.py`
 - `actions/a2a/{card,client,server}.py`
-- Agent 定义 schema + `agent.json` 加载
-- CLI：`run`、`agent list|show|run`、`runs show|resume|replay`
-- 验收：第 N 步崩溃后 resume 不重复副作用；中断-恢复-继续；
-  supervisor 两 Agent 协作；A2A 卡片可发现
+- Agent 定义 schema + `agent.json` 加载（`AgentRegistry` 目录扫描、未知字段告警）
+- CLI：`run`、`agent list|show|run`、`runs list|show|resume|replay`
+- 验收结果：副作用「至多一次」由 intent/done 台账保证（含「副作用已执行、检查点未落盘」
+  的窗口）；`interrupt_before` 中断后 resume 继续；supervisor 两 Agent 串行协作与并行分支；
+  A2A 卡片经真实 HTTP `/.well-known/agent-card.json` 可发现并完成 `message/send`
 - 默认：`features.graph=false`、`features.multiagent=false`、`features.a2a=false`
+- 实现取舍：不做「自由对话式多智能体」，路由显式、上游输出以 `upstream` 传递；
+  Agent 规划器可注入，模型驱动规划器与评测一起放到 P6，避免现在造没有回归门的伪智能
 
 ### 16.8 P6 · 安全与评测
 

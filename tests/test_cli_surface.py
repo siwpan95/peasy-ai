@@ -32,7 +32,7 @@ class TestCliSurface(unittest.TestCase):
             handled = dispatch(args)
         self.assertTrue(handled)
         report = json.loads(buffer.getvalue())
-        self.assertEqual(report["version"], "1.6.0")
+        self.assertEqual(report["version"], "1.7.0")
         self.assertIn("capabilities", report)
 
     def test_config_validate(self):
@@ -44,7 +44,7 @@ class TestCliSurface(unittest.TestCase):
         self.assertIn("结果：0 错误", buffer.getvalue())
 
     def test_stub_exits_two(self):
-        args = self.parser.parse_args(["run", "workflow.json"])
+        args = self.parser.parse_args(["serve"])
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit) as raised:
                 dispatch(args)

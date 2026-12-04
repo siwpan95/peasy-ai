@@ -126,6 +126,13 @@ DEFAULTS: Dict[str, Any] = {
         "timeout_s": 20,
         "servers": {},
     },
+    "orchestration": {
+        "max_steps": 32,
+        "timeout_s": 120,
+        "checkpoint": {"backend": "json", "dir": ".peasy/runs"},
+    },
+    "agents": {"dir": "agents", "max_steps": 8},
+    "a2a": {"enabled": False, "timeout_s": 20, "allow_private_hosts": False},
     "guardrails": {
         "input": {"max_chars": 8000, "injection": "rules"},
         "output": {"pii": False, "citation_required": False},
@@ -424,6 +431,15 @@ class Config:
         if not isinstance(max_file_bytes, int) or max_file_bytes <= 0:
             result.errors.append("tools.sandbox.max_file_bytes 必须是正整数")
 
+        checkpoint_backend = self.get("orchestration.checkpoint.backend")
+        if checkpoint_backend not in ("memory", "json"):
+            result.errors.append("orchestration.checkpoint.backend 必须是 memory 或 json")
+        orchestration_steps = self.get("orchestration.max_steps")
+        if not isinstance(orchestration_steps, int) or orchestration_steps < 1:
+            result.errors.append("orchestration.max_steps 必须是 >=1 的整数")
+        agent_steps = self.get("agents.max_steps")
+        if not isinstance(agent_steps, int) or agent_steps < 1:
+            result.errors.append("agents.max_steps 必须是 >=1 的整数")
         protocol = self.get("mcp.protocol_version")
         if protocol not in ("2026-07-28", "2025-06-18", "2025-03-26"):
             result.errors.append("mcp.protocol_version 取值非法")

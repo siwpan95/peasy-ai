@@ -18,8 +18,6 @@ _OPTIONAL_DEPS = ("numpy", "jieba", "sklearn", "httpx", "fastapi", "uvicorn", "o
 
 # 命令 → 计划阶段（桩命令用）
 _STUBS = {
-    "run": "P5 编排层",
-    "agent": "P5 编排层",
     "serve": "P7 接口层",
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
@@ -202,6 +200,52 @@ def add_subparsers(subparsers) -> None:
     _add_config_option(child)
     child.add_argument("--max-requests", type=int, default=0, help="处理 N 条后退出（0 = 不限）")
     p_mcp.set_defaults(_peasy_handler="mcp")
+
+    # run
+    p_run = subparsers.add_parser("run", help="编排层：跑一次工作流或 agent")
+    _add_config_option(p_run)
+    p_run.add_argument("--workflow", default=None, help="工作流 JSON 路径")
+    p_run.add_argument("--agent", default=None, help="agent 名（读取 agents.dir）")
+    p_run.add_argument("--task", default="", help="传给 agent 的任务文本")
+    p_run.add_argument("--input", action="append", default=[], help="工作流初始状态 k=v，可重复")
+    p_run.add_argument("--thread", default=None, help="运行 ID（默认自动生成）")
+    p_run.add_argument("--json", action="store_true", help="输出 JSON")
+    p_run.set_defaults(_peasy_handler="run")
+
+    # agent
+    p_agent = subparsers.add_parser("agent", help="Agent：列表 / 详情 / 运行")
+    agent_sub = p_agent.add_subparsers(dest="agent_cmd")
+    child = agent_sub.add_parser("list", help="列出 agents.dir 下的 agent")
+    _add_config_option(child)
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    child = agent_sub.add_parser("show", help="查看某个 agent 的完整定义")
+    _add_config_option(child)
+    child.add_argument("name")
+    child = agent_sub.add_parser("run", help="运行一个 agent")
+    _add_config_option(child)
+    child.add_argument("name")
+    child.add_argument("--task", required=True, help="任务文本")
+    child.add_argument("--thread", default=None, help="运行 ID")
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    p_agent.set_defaults(_peasy_handler="agent")
+
+    # runs
+    p_runs = subparsers.add_parser("runs", help="运行记录：列表 / 详情 / 恢复 / 回放")
+    runs_sub = p_runs.add_subparsers(dest="runs_cmd")
+    child = runs_sub.add_parser("list", help="列出运行记录")
+    _add_config_option(child)
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    child = runs_sub.add_parser("show", help="查看某次运行的检查点")
+    _add_config_option(child)
+    child.add_argument("thread_id")
+    child = runs_sub.add_parser("resume", help="从检查点继续（不重复已执行副作用）")
+    _add_config_option(child)
+    child.add_argument("thread_id")
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    child = runs_sub.add_parser("replay", help="按步回放执行历史")
+    _add_config_option(child)
+    child.add_argument("thread_id")
+    p_runs.set_defaults(_peasy_handler="runs")
 
     # 桩命令
     for name in _STUBS:
@@ -768,6 +812,160 @@ def _cmd_mcp(args: argparse.Namespace) -> bool:
     raise SystemExit(2)
 
 
+def _tool_executor(config):
+    """按需构造工具执行器；工具未启用时返回 None（agent 里的 tool 步骤会明确报错）。"""
+    from ..actions import ToolExecutor, build_registry
+
+    if not (config.get("tools.enabled") or config.get("features.tools")):
+        return None
+    return ToolExecutor.from_config(config, build_registry(config))
+
+
+def _parse_inputs(items) -> dict:
+    state = {}
+    for item in items or []:
+        if "=" not in str(item):
+            print(f"--input 需要 k=v 形式：{item}")
+            raise SystemExit(2)
+        key, value = str(item).split("=", 1)
+        state[key.strip()] = value
+    return state
+
+
+def _print_run(result, as_json: bool) -> None:
+    payload = result.to_dict()
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    print(f"状态 {result.status}  步数 {result.steps}  thread {result.thread_id}")
+    if result.skipped_effects:
+        print("跳过已执行副作用：" + ", ".join(result.skipped_effects))
+    if result.error:
+        print(f"错误 {result.error}")
+    if result.next_node:
+        print(f"下一步 {result.next_node}（peasy-ai runs resume {result.thread_id}）")
+    if result.state.get("final") not in (None, ""):
+        print(f"输出 {result.state['final']}")
+
+
+def _cmd_run(args: argparse.Namespace) -> bool:
+    from ..orchestration import Orchestrator
+
+    config = Config.load(args.config)
+    orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
+
+    if args.workflow:
+        result = orchestrator.run_workflow_file(
+            args.workflow, _parse_inputs(args.input), thread_id=args.thread
+        )
+    elif args.agent:
+        result = orchestrator.run_agent(args.agent, args.task, thread_id=args.thread)
+    else:
+        print("需要 --workflow <path> 或 --agent <name> 之一")
+        raise SystemExit(2)
+
+    _print_run(result, args.json)
+    if result.status != "finished":
+        raise SystemExit(1)
+    return True
+
+
+def _cmd_agent(args: argparse.Namespace) -> bool:
+    from ..orchestration import AgentRegistry, Orchestrator
+
+    if not getattr(args, "agent_cmd", None):
+        print("用法：peasy-ai agent {list|show|run}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    directory = str(config.get("agents.dir", "agents") or "agents")
+    registry = AgentRegistry()
+    registry.load_dir(directory)
+
+    if args.agent_cmd == "list":
+        rows = [
+            {
+                "name": spec.name,
+                "description": spec.description,
+                "tools": list(spec.tools),
+                "steps": len(spec.script),
+            }
+            for spec in registry.all()
+        ]
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return True
+        print(f"目录 {directory}，共 {len(rows)} 个 agent")
+        for row in rows:
+            print(f"{row['name']:16} {','.join(row['tools']) or '-':24} {row['description'][:40]}")
+        return True
+
+    if args.agent_cmd == "show":
+        spec = registry.get(args.name)
+        if spec is None:
+            print(f"找不到 agent：{args.name}")
+            raise SystemExit(1)
+        print(json.dumps(spec.to_dict(), ensure_ascii=False, indent=2))
+        return True
+
+    if args.agent_cmd == "run":
+        orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
+        result = orchestrator.run_agent(args.name, args.task, thread_id=args.thread)
+        _print_run(result, args.json)
+        if result.status != "finished":
+            raise SystemExit(1)
+        return True
+
+    print(f"未知子命令：{args.agent_cmd}")
+    raise SystemExit(2)
+
+
+def _cmd_runs(args: argparse.Namespace) -> bool:
+    from ..orchestration import Orchestrator
+
+    if not getattr(args, "runs_cmd", None):
+        print("用法：peasy-ai runs {list|show|resume|replay}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    orchestrator = Orchestrator(config, tools=_tool_executor(config))
+
+    if args.runs_cmd == "list":
+        rows = [item.to_dict() for item in orchestrator.runs()]
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return True
+        print(f"共 {len(rows)} 条运行记录（{config.get('orchestration.checkpoint.dir')}）")
+        for row in rows:
+            print(
+                f"{row['thread_id']:16} {row['kind']:18} {row['status']:10} "
+                f"step={row['step']:<3} next={row['next_node'] or '-'}"
+            )
+        return True
+
+    if args.runs_cmd == "show":
+        print(json.dumps(orchestrator.show(args.thread_id), ensure_ascii=False, indent=2))
+        return True
+
+    if args.runs_cmd == "replay":
+        history = orchestrator.replay(args.thread_id)
+        for item in history:
+            mark = "（跳过）" if item.get("skipped") else ""
+            print(f"{item.get('step'):>3} {item.get('node'):16}{mark} {str(item.get('output'))[:80]}")
+        return True
+
+    if args.runs_cmd == "resume":
+        Orchestrator.from_config(config, tools=_tool_executor(config))  # 复用功能开关校验
+        result = orchestrator.resume(args.thread_id)
+        _print_run(result, args.json)
+        if result.status != "finished":
+            raise SystemExit(1)
+        return True
+
+    print(f"未知子命令：{args.runs_cmd}")
+    raise SystemExit(2)
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -789,6 +987,12 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_tool(args)
     if handler == "mcp":
         return _cmd_mcp(args)
+    if handler == "run":
+        return _cmd_run(args)
+    if handler == "agent":
+        return _cmd_agent(args)
+    if handler == "runs":
+        return _cmd_runs(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

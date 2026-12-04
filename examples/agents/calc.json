@@ -1,0 +1,12 @@
+{
+  "name": "calc",
+  "description": "示例 agent：把任务里的算式交给 math_eval，再汇总成一句话",
+  "instructions": "只做数学计算，不编造结果。",
+  "tools": ["math_eval"],
+  "max_steps": 8,
+  "script": [
+    { "type": "set", "key": "expr", "value": "6*7" },
+    { "type": "tool", "tool": "math_eval", "args": { "expression": "{expr}" } },
+    { "type": "final", "content": "{observations}" }
+  ]
+}

@@ -1,9 +1,9 @@
-# peasy-ai 架构（P0–P4）
+# peasy-ai 架构（P0–P5）
 
 > 本文件是 `PLAN.md` 的工程落地说明，随阶段更新。
-> 当前状态：**P0 / P1 / P2 / P3 / P4 完成**——12 层包、12 个 Protocol、9 类注册表、
-> 配置 v2、CLI 骨架、模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、
-> 知识层（BM25 + SQLite FTS5 + 引用）、行动层（工具 / 权限 / 沙箱 / 审批 / MCP）；
+> 当前状态：**P0 – P5 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架、
+> 模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、知识层（BM25 + FTS5 + 引用）、
+> 行动层（工具 / 权限 / 沙箱 / 审批 / MCP）、编排层（图 / 检查点 / 副作用台账 / Agent / 多智能体 / A2A）；
 > 所有新能力默认关闭，旧 127 项测试与 `selfcheck.py` 保持全绿。
 
 ## 1. 分层
@@ -17,7 +17,7 @@
 | L4 | `memory/` | 工作 / 会话 / 情景 / 语义 / 程序 / 画像 | ✅ 五层 + JSON/SQLite |
 | L5 | `reasoning/` | 规划、校验、分解、预算、反思 | 单步规划器 |
 | L6 | `actions/` | 工具、权限、沙箱、审批、MCP、A2A、技能 | ✅ 5 内置工具 + 权限/审批/MCP |
-| L7 | `orchestration/` | 图、检查点、运行时、Agent、多智能体、调度 | 内存检查点 |
+| L7 | `orchestration/` | 图、检查点、运行时、Agent、多智能体、调度 | ✅ 图 + 检查点 + Agent |
 | L8 | `guardrails/` | 输入 / 输出 / 策略 / 污点 / 审计 | 默认放行 |
 | L9 | `evaluation/` | 数据集、指标、judge、harness、报告、回放 | 数据集结构 |
 | L10 | `telemetry/` | span、trace、metrics、脱敏、诊断 | span + Null 导出 |
@@ -93,13 +93,13 @@ peasy-ai config validate
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
 | 工具调用开销（本地工具） | — | <1 ms | ≤5 ms |
 | MCP 一次往返（本地 stdio） | — | 约 0.2 s 启动 + 单次往返毫秒级 | — |
-| 测试 | 127 | 285 | 只增不减 |
+| 测试 | 127 | 328 | 只增不减 |
 
 ## 7. 下一步
 
-- P5：图编排、检查点恢复、多智能体、A2A；
 - P6：输入/输出护栏、策略 DSL、评测与 trace；
-- P7：HTTP 服务与 OpenAI 兼容接口。
+- P7：HTTP 服务与 OpenAI 兼容接口；
+- P8：领域包（quality）。
 
 阶段门与验收见 `PLAN.md` §16。
 
@@ -118,3 +118,19 @@ tool.call(name, args)
 ```
 
 MCP 服务端的 `tools/call` 直接复用同一条链，不存在绕过权限的旁路。
+
+## 9. 编排层的恢复语义
+
+```
+run(thread_id)
+  ├─ 每步成功 → 写检查点（state + history + next_node）
+  ├─ 有副作用节点：先 effect_intent，再执行，最后 effect_done
+  └─ 异常 / 超预算 / interrupt_before → 状态置 failed / interrupted 并落盘
+
+resume(thread_id)
+  ├─ 读检查点 → 从 next_node 继续，已完成步骤不重跑
+  └─ 若某副作用只有 intent 没有 done → 跳过并记入 skipped_effects（至多一次）
+```
+
+代价：至多一次意味着极端情况下可能少做一次副作用；要恰好一次，需要副作用方
+支持以 `node#step` 为幂等键去重。这个边界写在 `orchestration/checkpoint.py` 里。

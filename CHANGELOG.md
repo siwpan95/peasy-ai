@@ -11,6 +11,35 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.7.0] - 2026-12-04（P5：编排层）
+
+### Added
+
+- **状态图**：节点 / 边 / 条件边 / 步数与时间预算；逐步检查点，``resume`` 从下一步继续
+- **检查点**：memory 与 json 两个后端（原子写、schema 版本校验），保留 P0 的
+  ``put/get/list`` 契约（多步快照）与新增 ``save/load`` 语义
+- **副作用台账**：有副作用节点执行前记 intent、成功后记 done；resume 见到 intent
+  即跳过并标记 ``skipped_effects``，宁可少做一次也不重复做（至多一次，已注明窗口）
+- **中断恢复**：``interrupt_before`` 停在指定节点，状态落盘后可续跑
+- **工作流**：代码式 ``Workflow.add_step`` 与 JSON 式 ``tool/set/template`` 三种安全动作
+  （不执行任意代码），支持模板渲染与逐步骤恢复
+- **Agent**：``agent.json`` 声明式定义（name/description/instructions/model/tools/
+  max_steps/script），``AgentRegistry`` 目录加载，规划器可注入（默认 ScriptedPlanner）
+- **多智能体**：``Supervisor`` 关键词路由 + 串行链（上游输出以 ``upstream`` 传递）
+  与并行执行
+- **调度器**：可注入时钟的 ``tick`` 驱动，单任务失败不影响其它任务
+- **A2A**：``AgentCard``（A2A v1.0 字段子集）、``A2AServer``（card 端点 + JSON-RPC
+  ``message/send`` / ``tasks/get`` / ``tasks/cancel``）、``A2AClient``（发现 + 调用，
+  复用 netguard 白名单与私网拦截）
+- **CLI**：``run``、``agent list|show|run``、``runs list|show|resume|replay``
+- **配置**：``orchestration.{max_steps,timeout_s,checkpoint}``、``agents.dir``、``a2a.*``
+- **示例**：``examples/agents/calc.json``、``examples/workflows/demo.json``
+
+### Tests
+
+- 328 passed（新增 43 项：编排层 30 + A2A 13），含「副作用不重复」「中断-恢复-继续」
+  「两 Agent 协作」「A2A 卡片真实 HTTP 可发现」
+
 ## [1.6.0] - 2026-12-04（P4：行动层）
 
 ### Added

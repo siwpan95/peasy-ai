@@ -240,6 +240,39 @@
         "servers": { "type": "object", "additionalProperties": true, "default": {} }
       }
     },
+    "orchestration": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "max_steps": { "type": "integer", "minimum": 1, "default": 32 },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 120 },
+        "checkpoint": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "backend": { "type": "string", "enum": ["memory", "json"], "default": "json" },
+            "dir": { "type": "string", "default": ".peasy/runs" }
+          }
+        }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "dir": { "type": "string", "default": "agents" },
+        "max_steps": { "type": "integer", "minimum": 1, "default": 8 }
+      }
+    },
+    "a2a": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 20 },
+        "allow_private_hosts": { "type": "boolean", "default": false }
+      }
+    },
     "guardrails": {
       "type": "object",
       "additionalProperties": true,

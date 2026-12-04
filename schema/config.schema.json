@@ -16,7 +16,8 @@
         "mode": { "type": "string", "enum": ["hybrid", "fast", "agent"], "default": "hybrid" },
         "max_steps": { "type": "integer", "minimum": 1, "default": 8 },
         "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 60 },
-        "workspace": { "type": "string", "default": "." }
+        "workspace": { "type": "string", "default": "." },
+        "data_dir": { "type": "string", "default": ".peasy" }
       }
     },
     "features": {
@@ -191,12 +192,23 @@
         "enabled": { "type": "boolean", "default": false },
         "allow": { "type": "array", "items": { "type": "string" }, "default": [] },
         "deny": { "type": "array", "items": { "type": "string" }, "default": ["exec", "pay"] },
+        "allow_hosts": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "allow_private_hosts": { "type": "boolean", "default": false },
+        "allow_ports": { "type": "array", "items": { "type": "integer" }, "default": [80, 443] },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 10 },
+        "max_output_chars": { "type": "integer", "minimum": 1, "default": 20000 },
         "approval": {
           "type": "object",
           "additionalProperties": true,
           "properties": {
-            "mode": { "type": "string", "enum": ["ask", "auto", "deny"], "default": "ask" },
-            "ttl_s": { "type": "integer", "minimum": 1, "default": 300 }
+            "mode": { "type": "string", "enum": ["ask", "always", "never"], "default": "ask" },
+            "min_risk": {
+              "type": "string",
+              "enum": ["read", "write", "exec", "net", "pay"],
+              "default": "exec"
+            },
+            "ttl_s": { "type": "integer", "minimum": 1, "default": 300 },
+            "secret": { "type": "string", "default": "" }
           }
         },
         "sandbox": {
@@ -205,9 +217,27 @@
           "properties": {
             "type": { "type": "string", "enum": ["subprocess", "none"], "default": "subprocess" },
             "network": { "type": "boolean", "default": false },
-            "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 10 }
+            "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 10 },
+            "root": { "type": "string", "default": "" },
+            "allow_symlinks": { "type": "boolean", "default": false },
+            "max_file_bytes": { "type": "integer", "minimum": 1, "default": 1048576 }
           }
         }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "protocol_version": {
+          "type": "string",
+          "enum": ["2026-07-28", "2025-06-18", "2025-03-26"],
+          "default": "2026-07-28"
+        },
+        "compat": { "type": "boolean", "default": true },
+        "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 20 },
+        "servers": { "type": "object", "additionalProperties": true, "default": {} }
       }
     },
     "guardrails": {

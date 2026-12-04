@@ -1,7 +1,7 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 / P1 / P2 / P3 已完成（1.2.0 – 1.5.0，2026-12-04）；P4 起待推进
-> **版本**：v1.4 ／ 2026-12-04
+> **状态**：P0 / P1 / P2 / P3 / P4 已完成（1.2.0 – 1.6.0，2026-12-04）；P5 起待推进
+> **版本**：v1.5 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1341,14 +1341,18 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
   文档更新后旧 chunk 失效
 - 默认：`features.rag=false`
 
-### 16.6 P4 · 行动层
+### 16.6 P4 · 行动层 —— ✅ 已完成（1.6.0）
 
-- `actions/{tool,registry,permissions,sandbox,approval,skills}.py`
-- `actions/mcp/{client,server,transport,codec}.py`（2026-07-28 + 兼容模式）
-- 内置工具：时间、数学、骰子、只读文件、HTTP GET（白名单）
-- CLI：`tool list|schema|call`、`mcp connect|serve|list`
-- 验收：四类攻击用例拦截；审批令牌防重放；MCP 夹具全通过；沙箱无残留
+- `actions/{types,base,registry,permissions,sandbox,netguard,approval,builtin,executor,validate}.py`
+- `actions/mcp/{client,server,transport,codec}.py`（2026-07-28 无状态 + 2025-06-18 握手兼容）
+- 内置工具：`time_now` / `math_eval`（AST 白名单）/ `dice_roll` / `read_file` / `http_get`
+- CLI：`tool list|schema|call|approve`、`mcp list|connect|serve`
+- 验收结果：路径穿越 / 注入 / SSRF / 审批重放四类均有拦截用例（另含正向用例防假安全）；
+  MCP 内存与真实 stdio 子进程夹具全通过；沙箱用临时目录，测试无残留
 - 默认：`features.tools=false`、`features.mcp=false`
+- 实现说明：审批令牌绑定「工具名 + 参数摘要 + nonce + 过期」，nonce 台账落盘，
+  因此跨进程复用同一令牌同样被拒；`mcp serve` 的 `tools/call` 复用同一执行器，
+  权限/审批/审计对 MCP 调用一体生效
 
 ### 16.7 P5 · 编排层
 

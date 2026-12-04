@@ -31,6 +31,7 @@ DEFAULTS: Dict[str, Any] = {
         "max_steps": 8,
         "timeout_s": 60,
         "workspace": ".",
+        "data_dir": ".peasy",
     },
     "features": {
         "llm": False,
@@ -103,8 +104,27 @@ DEFAULTS: Dict[str, Any] = {
         "enabled": False,
         "allow": [],
         "deny": ["exec", "pay"],
-        "approval": {"mode": "ask", "ttl_s": 300},
-        "sandbox": {"type": "subprocess", "network": False, "timeout_s": 10},
+        "allow_hosts": [],
+        "allow_private_hosts": False,
+        "allow_ports": [80, 443],
+        "timeout_s": 10,
+        "max_output_chars": 20000,
+        "approval": {"mode": "ask", "min_risk": "exec", "ttl_s": 300, "secret": ""},
+        "sandbox": {
+            "type": "subprocess",
+            "network": False,
+            "timeout_s": 10,
+            "root": "",
+            "allow_symlinks": False,
+            "max_file_bytes": 1048576,
+        },
+    },
+    "mcp": {
+        "enabled": False,
+        "protocol_version": "2026-07-28",
+        "compat": True,
+        "timeout_s": 20,
+        "servers": {},
     },
     "guardrails": {
         "input": {"max_chars": 8000, "injection": "rules"},
@@ -382,6 +402,40 @@ class Config:
         retrieval_mode = self.get("knowledge.retrieval.mode")
         if retrieval_mode not in ("bm25", "vector", "hybrid"):
             result.errors.append("knowledge.retrieval.mode 必须是 bm25 / vector / hybrid")
+
+        ports = self.get("tools.allow_ports")
+        if not isinstance(ports, list) or any(
+            not isinstance(item, int) or not 1 <= item <= 65535 for item in ports
+        ):
+            result.errors.append("tools.allow_ports 必须是 1-65535 的整数列表")
+        for key in ("tools.allow", "tools.deny", "tools.allow_hosts"):
+            if not isinstance(self.get(key), list):
+                result.errors.append(f"{key} 必须是列表")
+        approval_mode = self.get("tools.approval.mode")
+        if approval_mode not in ("ask", "always", "never"):
+            result.errors.append("tools.approval.mode 必须是 ask / always / never")
+        min_risk = self.get("tools.approval.min_risk")
+        if min_risk not in ("read", "write", "exec", "net", "pay"):
+            result.errors.append("tools.approval.min_risk 必须是 read/write/exec/net/pay")
+        tool_timeout = self.get("tools.timeout_s")
+        if not isinstance(tool_timeout, (int, float)) or tool_timeout <= 0:
+            result.errors.append("tools.timeout_s 必须是正数")
+        max_file_bytes = self.get("tools.sandbox.max_file_bytes")
+        if not isinstance(max_file_bytes, int) or max_file_bytes <= 0:
+            result.errors.append("tools.sandbox.max_file_bytes 必须是正整数")
+
+        protocol = self.get("mcp.protocol_version")
+        if protocol not in ("2026-07-28", "2025-06-18", "2025-03-26"):
+            result.errors.append("mcp.protocol_version 取值非法")
+        servers = self.get("mcp.servers")
+        if not isinstance(servers, dict):
+            result.errors.append("mcp.servers 必须是对象")
+        else:
+            for name, cfg in servers.items():
+                if not isinstance(cfg, dict):
+                    result.errors.append(f"mcp.servers.{name} 必须是对象")
+                elif not isinstance(cfg.get("command", []), (list, str)):
+                    result.errors.append(f"mcp.servers.{name}.command 必须是列表或字符串")
 
         return result
 

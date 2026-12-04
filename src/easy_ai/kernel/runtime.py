@@ -43,7 +43,7 @@ class Runtime:
     # 内置 Null 组件
     # ------------------------------------------------------------------
     def _register_builtins(self) -> None:
-        from easy_ai.actions import DenyTool
+        from easy_ai.actions import DenyTool, ToolExecutor
         from easy_ai.guardrails import AllowAllGuard
         from easy_ai.knowledge import NullIndex, NullRetriever
         from easy_ai.memory import MemoryManager, NullMemory
@@ -62,6 +62,11 @@ class Runtime:
             "memory", "manager", lambda cfg=None: MemoryManager.from_config(self.config)
         )
         self.context.register("tools", "deny", DenyTool)
+        self.context.register(
+            "tools",
+            "executor",
+            lambda cfg=None: ToolExecutor.from_config(self.config, events=self.events),
+        )
         self.context.register("index", "null", NullIndex)
         self.context.register("retrievers", "null", NullRetriever)
         self.context.register("guards", "allow", AllowAllGuard)

@@ -11,6 +11,38 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.6.0] - 2026-12-04（P4：行动层）
+
+### Added
+
+- **工具契约与注册**：`Tool` / `ToolSpec` / `FunctionTool` / `@tool`；同一份 spec 可导出
+  OpenAI function calling 与 MCP `inputSchema`；`ToolRegistry` 支持 allow/deny/风险/来源筛选
+- **权限引擎**：风险五级（read/write/exec/net/pay，未知按最高级），按「风险黑名单 →
+  名字黑名单 → 名字白名单 → 参数级检查 → 审批模式」顺序判定，默认拒绝
+- **审批令牌**：HMAC-SHA256 签名，绑定工具名 + 参数摘要 + nonce + 过期时间；
+  一次性核销，nonce 台账落盘，跨进程重放同样被拒
+- **沙箱**：`PathSandbox` 收容路径（`..` / 绝对路径 / UNC / 盘符相对 / ADS / NUL /
+  符号链接逃逸 / Windows 保留设备名），大小与二进制检查；`SubprocessSandbox`
+  强制 list argv、清洗环境变量（丢 KEY/TOKEN/SECRET）、超时与输出截断
+- **出网守卫**：只允许 http/https，域名白名单（支持 `*.x.com`），端口白名单，
+  解析期拦截私网/回环/链路本地地址（含 `169.254.169.254`），重定向逐个复核
+- **内置工具**：`time_now` / `math_eval`（AST 白名单，非 eval）/ `dice_roll` /
+  `read_file`（沙箱内）/ `http_get`（白名单）
+- **MCP**：JSON-RPC 2.0 编解码、stdio 与内存双工传输、客户端（握手 + 无状态两条路径）、
+  服务端（`tools/call` 复用执行器，权限/审批/审计同样生效）、工具代理
+- **CLI**：`tool list|schema|call|approve`、`mcp list|connect|serve`
+- **配置**：`tools.{allow_hosts,allow_ports,allow_private_hosts,approval,min_risk}`、
+  `mcp.{protocol_version,compat,servers}`、`runtime.data_dir`
+
+### Security
+
+- 四类攻击面均有拦截用例：路径穿越 / 代码与命令注入 / SSRF / 越权与审批重放；
+  另有「不该误伤」的正向用例，避免「全拒绝也算通过」的假安全
+
+### Tests
+
+- 285 passed（新增 76 项：行动层 60 + MCP 16），含真实 stdio 子进程 MCP 往返与 CLI 审批端到端
+
 ## [1.5.0] - 2026-12-04（P3：知识层）
 
 ### Added

@@ -1,10 +1,10 @@
-# peasy-ai 架构（P0 骨架）
+# peasy-ai 架构（P0–P4）
 
 > 本文件是 `PLAN.md` 的工程落地说明，随阶段更新。
-> 当前状态：**P0 / P1 / P2 / P3 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、
-> CLI 骨架、模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、
-> 知识层（BM25 + SQLite FTS5 + 引用）；所有新能力默认关闭，
-> 旧 127 项测试与 `selfcheck.py` 保持全绿。
+> 当前状态：**P0 / P1 / P2 / P3 / P4 完成**——12 层包、12 个 Protocol、9 类注册表、
+> 配置 v2、CLI 骨架、模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、
+> 知识层（BM25 + SQLite FTS5 + 引用）、行动层（工具 / 权限 / 沙箱 / 审批 / MCP）；
+> 所有新能力默认关闭，旧 127 项测试与 `selfcheck.py` 保持全绿。
 
 ## 1. 分层
 
@@ -16,7 +16,7 @@
 | L3 | `knowledge/` | 摄取、切块、BM25、向量、融合、重排、引用 | ✅ BM25 + SQLite FTS5 |
 | L4 | `memory/` | 工作 / 会话 / 情景 / 语义 / 程序 / 画像 | ✅ 五层 + JSON/SQLite |
 | L5 | `reasoning/` | 规划、校验、分解、预算、反思 | 单步规划器 |
-| L6 | `actions/` | 工具、权限、沙箱、审批、MCP、A2A、技能 | 协议 + 默认拒绝 |
+| L6 | `actions/` | 工具、权限、沙箱、审批、MCP、A2A、技能 | ✅ 5 内置工具 + 权限/审批/MCP |
 | L7 | `orchestration/` | 图、检查点、运行时、Agent、多智能体、调度 | 内存检查点 |
 | L8 | `guardrails/` | 输入 / 输出 / 策略 / 污点 / 审计 | 默认放行 |
 | L9 | `evaluation/` | 数据集、指标、judge、harness、报告、回放 | 数据集结构 |
@@ -86,17 +86,35 @@ peasy-ai config validate
 
 ## 6. 性能基线
 
-| 指标 | 1.1.0 | P3 | 预算 |
+| 指标 | 1.1.0 | P4 | 预算 |
 |---|---:|---:|---:|
 | `import easy_ai` | 191 ms | ~6 ms | ≤80 ms |
 | `AICore()` | — | 0.7 ms | ≤150 ms |
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
-| 测试 | 127 | 209 | 只增不减 |
+| 工具调用开销（本地工具） | — | <1 ms | ≤5 ms |
+| MCP 一次往返（本地 stdio） | — | 约 0.2 s 启动 + 单次往返毫秒级 | — |
+| 测试 | 127 | 285 | 只增不减 |
 
 ## 7. 下一步
 
-- P4：工具、权限、沙箱、MCP；
-- P5：图编排与多智能体；
-- P6：安全、评测、可观测。
+- P5：图编排、检查点恢复、多智能体、A2A；
+- P6：输入/输出护栏、策略 DSL、评测与 trace；
+- P7：HTTP 服务与 OpenAI 兼容接口。
 
 阶段门与验收见 `PLAN.md` §16。
+
+## 8. 行动层的执行链
+
+```
+tool.call(name, args)
+  ├─ 开关：tools.enabled / features.tools（关 → FeatureDisabled）
+  ├─ 查表：ToolRegistry（无 → ToolError）
+  ├─ 校验：validate_args(spec.parameters)（不合 → ToolError）
+  ├─ 权限：PermissionEngine
+  │    ├─ deny（风险/名字/白名单/路径越界/域名不在白名单）→ PolicyDenied
+  │    └─ ask（风险 ≥ approval.min_risk）→ 需 ApprovalManager.consume(token)
+  ├─ 执行：线程 + 超时；工具异常 → ToolResult(ok=False)
+  └─ 落账：审计 JSONL（工具名 + 参数摘要 + 决策 + 耗时），事件 tool.called
+```
+
+MCP 服务端的 `tools/call` 直接复用同一条链，不存在绕过权限的旁路。

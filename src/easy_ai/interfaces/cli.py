@@ -21,8 +21,6 @@ _STUBS = {
     "run": "P5 编排层",
     "agent": "P5 编排层",
     "serve": "P7 接口层",
-    "tool": "P4 行动层",
-    "mcp": "P4 行动层",
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
     "plugin": "P9 生态",
@@ -163,6 +161,47 @@ def add_subparsers(subparsers) -> None:
         if name == "drop":
             child.add_argument("--yes", action="store_true", help="确认删除")
     p_index.set_defaults(_peasy_handler="index")
+
+    # tool
+    p_tool = subparsers.add_parser("tool", help="行动层：列表 / 描述 / 调用 / 审批")
+    tool_sub = p_tool.add_subparsers(dest="tool_cmd")
+    for name, help_text in (
+        ("list", "列出工具与当前策略判定"),
+        ("schema", "输出工具的 JSON Schema（OpenAI function 格式）"),
+        ("call", "调用工具（高风险需 --approval）"),
+        ("approve", "为一次具体调用签发审批令牌"),
+    ):
+        child = tool_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name in ("schema", "call", "approve"):
+            child.add_argument("name", help="工具名")
+        if name in ("call", "approve"):
+            child.add_argument("--args", default="{}", help="参数 JSON，如 '{\"expression\":\"1+1\"}'")
+        if name == "call":
+            child.add_argument("--approval", default=None, help="审批令牌")
+            child.add_argument("--dry-run", action="store_true", help="只走策略，不执行")
+        if name == "approve":
+            child.add_argument("--ttl", type=float, default=0, help="有效期秒数（默认取配置）")
+        if name in ("list", "call"):
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+    p_tool.set_defaults(_peasy_handler="tool")
+
+    # mcp
+    p_mcp = subparsers.add_parser("mcp", help="MCP：列出配置 / 连接服务端 / 暴露本地工具")
+    mcp_sub = p_mcp.add_subparsers(dest="mcp_cmd")
+    child = mcp_sub.add_parser("list", help="列出配置中的 MCP 服务端")
+    _add_config_option(child)
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    child = mcp_sub.add_parser("connect", help="连接 MCP 服务端并列出工具")
+    _add_config_option(child)
+    child.add_argument("target", nargs="?", help="配置里的服务端名，或可执行文件")
+    child.add_argument("rest", nargs=argparse.REMAINDER, help="透传给服务端的参数")
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    child.add_argument("--timeout", type=float, default=0, help="请求超时秒数")
+    child = mcp_sub.add_parser("serve", help="把本地工具以 MCP stdio 服务端暴露")
+    _add_config_option(child)
+    child.add_argument("--max-requests", type=int, default=0, help="处理 N 条后退出（0 = 不限）")
+    p_mcp.set_defaults(_peasy_handler="mcp")
 
     # 桩命令
     for name in _STUBS:
@@ -537,6 +576,198 @@ def _cmd_model(args: argparse.Namespace) -> bool:
     return False
 
 
+def _cmd_tool(args: argparse.Namespace) -> bool:
+    from ..actions import ToolExecutor, build_registry
+    from ..kernel.errors import PeasyError
+
+    if not getattr(args, "tool_cmd", None):
+        print("用法：peasy-ai tool {list|schema|call|approve}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    registry = build_registry(config)
+    executor = ToolExecutor.from_config(config, registry)
+
+    if args.tool_cmd == "list":
+        rows = []
+        for item in registry.all():
+            decision = executor.permissions.evaluate(item.spec, {})
+            rows.append(
+                {
+                    "name": item.spec.name,
+                    "risk": item.spec.risk,
+                    "action": decision.action,
+                    "reason": decision.reason,
+                    "description": item.spec.description,
+                }
+            )
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return True
+        print(f"{'名称':14} {'风险':6} {'策略':6} 说明")
+        for row in rows:
+            print(f"{row['name']:14} {row['risk']:6} {row['action']:6} {row['description'][:44]}")
+        if not executor.enabled():
+            print("\n提示：工具能力当前关闭（tools.enabled / features.tools），call 会被拒绝。")
+        return True
+
+    if args.tool_cmd == "schema":
+        tool = registry.require(args.name)
+        print(json.dumps(tool.spec.as_openai_function(), ensure_ascii=False, indent=2))
+        return True
+
+    if args.tool_cmd == "approve":
+        payload = _parse_json_args(args.args)
+        tool = registry.require(args.name)
+        decision = executor.permissions.evaluate(tool.spec, payload)
+        if decision.action == "deny":
+            print(f"拒绝签发：{decision.reason}")
+            raise SystemExit(1)
+        if executor.approvals is None:
+            print("未配置审批管理器")
+            raise SystemExit(1)
+        token = executor.approvals.issue(
+            args.name, payload, risk=tool.spec.risk, ttl_s=args.ttl or None
+        )
+        print(token)
+        return True
+
+    if args.tool_cmd == "call":
+        payload = _parse_json_args(args.args)
+        try:
+            result = executor.call(
+                args.name, payload, approval=args.approval, dry_run=args.dry_run
+            )
+        except PeasyError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False, indent=2))
+            else:
+                print(f"[{exc.code}] {exc.message}")
+            raise SystemExit(1)
+        if args.json:
+            print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        else:
+            print(result.to_text())
+        if not result.ok:
+            raise SystemExit(1)
+        return True
+
+    print(f"未知子命令：{args.tool_cmd}")
+    raise SystemExit(2)
+
+
+def _parse_json_args(text: str) -> dict:
+    try:
+        payload = json.loads(text or "{}")
+    except json.JSONDecodeError as exc:
+        print(f"--args 不是合法 JSON：{exc.msg}")
+        raise SystemExit(2)
+    if not isinstance(payload, dict):
+        print("--args 必须是 JSON 对象")
+        raise SystemExit(2)
+    return payload
+
+
+def _cmd_mcp(args: argparse.Namespace) -> bool:
+    from ..actions import ToolExecutor, build_registry
+    from ..actions.mcp import McpClient, McpServer, StdioTransport
+
+    if not getattr(args, "mcp_cmd", None):
+        print("用法：peasy-ai mcp {list|connect|serve}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    servers = config.get("mcp.servers", {}) or {}
+
+    if args.mcp_cmd == "list":
+        rows = []
+        for name, cfg in servers.items():
+            cfg = cfg if isinstance(cfg, dict) else {}
+            rows.append(
+                {
+                    "name": name,
+                    "command": cfg.get("command"),
+                    "transport": cfg.get("transport", "stdio"),
+                    "cwd": cfg.get("cwd", ""),
+                }
+            )
+        if args.json:
+            print(json.dumps({"enabled": bool(config.get("mcp.enabled")), "servers": rows}, ensure_ascii=False, indent=2))
+            return True
+        print(f"MCP 能力 {'已启用' if config.get('mcp.enabled') else '未启用'}；服务端 {len(rows)} 个")
+        for row in rows:
+            print(f"{row['name']:14} {row['transport']:8} {row['command']}")
+        return True
+
+    if not bool(config.get("mcp.enabled")):
+        print("MCP 未启用：把 mcp.enabled 设为 true 后重试")
+        raise SystemExit(1)
+
+    if args.mcp_cmd == "connect":
+        target = args.target
+        if not target:
+            print("缺少目标：配置里的服务端名，或可执行文件路径")
+            raise SystemExit(2)
+        cfg = servers.get(target) if isinstance(servers.get(target), dict) else None
+        if cfg:
+            raw = cfg.get("command")
+            command = [raw] if isinstance(raw, str) else list(raw or [])
+            command += [str(item) for item in (cfg.get("args") or [])]
+            env = dict(cfg.get("env") or {})
+            cwd = cfg.get("cwd") or None
+            label = target
+        else:
+            command = [target] + [str(item) for item in (args.rest or []) if str(item) != "--"]
+            env = {}
+            cwd = None
+            label = target
+        if not command:
+            print(f"服务端 {label} 没有配置 command")
+            raise SystemExit(2)
+
+        timeout = float(args.timeout or config.get("mcp.timeout_s", 20) or 20)
+        transport = StdioTransport(command, env=env, cwd=cwd, name=label)
+        client = McpClient(
+            transport,
+            protocol_version=str(config.get("mcp.protocol_version", "2026-07-28")),
+            compat=bool(config.get("mcp.compat", True)),
+            timeout_s=timeout,
+        )
+        try:
+            client.connect()
+            tools = client.list_tools()
+        except Exception as exc:
+            print(f"连接失败：{exc}")
+            raise SystemExit(1)
+        finally:
+            info = client.describe()
+            client.close()
+
+        if args.json:
+            print(json.dumps({"info": info, "tools": tools}, ensure_ascii=False, indent=2))
+            return True
+        print(
+            f"已连接 {label}：协议 {info['protocol']}"
+            f"（{'无状态' if info['stateless'] else '握手'}），"
+            f"服务端 {info['server'].get('name', '?')} {info['server'].get('version', '')}"
+        )
+        print(f"工具 {len(tools)} 个")
+        for item in tools:
+            print(f"  {item.get('name', '?'):24} {str(item.get('description', ''))[:50]}")
+        return True
+
+    if args.mcp_cmd == "serve":
+        registry = build_registry(config)
+        executor = ToolExecutor.from_config(config, registry)
+        server = McpServer(registry, executor=executor)
+        handled = server.serve_stdio()
+        print(f"已处理 {handled} 条请求", file=sys.stderr)
+        return True
+
+    print(f"未知子命令：{args.mcp_cmd}")
+    raise SystemExit(2)
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -554,6 +785,10 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_index(args)
     if handler == "model":
         return _cmd_model(args)
+    if handler == "tool":
+        return _cmd_tool(args)
+    if handler == "mcp":
+        return _cmd_mcp(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

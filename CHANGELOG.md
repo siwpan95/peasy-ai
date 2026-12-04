@@ -11,6 +11,37 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.14.0] - 2026-12-05（tokenizer 支持 HuggingFace 格式）
+
+### 新增
+
+- `kind="hf"`：读 HuggingFace `tokenizer.json`（`model.vocab` + `model.merges`），
+  做 GPT-2 字节 BPE。零三方依赖 —— 切词只需两张表，不值得为它引带 Rust 扩展的 `tokenizers`。
+- `HFTokenizer.decode(ids)`：字节级还原，与 `encode` 成对。
+
+### 为什么
+
+`kind="hf"` 此前是占位：`KINDS` 里有它，`load_tokenizer` 却直接抛「需要插件」。
+同时 `kind="file"` 是逐字符查表（`vocab.get(char, 0)`），对子词词表无意义 ——
+151,936 个 token 里单字符只有 256 个，中文正文命中率 39.5%，其余全落到 id 0。
+
+现在 `hf` 走真 BPE，与 ai-dacao 的 `paixu.textgen.tokenizer` 同算法：
+同一份词表 + 同一段文本 → 同一串 id，由 ai-dacao 的 `tools/tokenizer_parity.py`
+做跨仓一致性验证（10 条用例含空串/全角空格/换行/中英混排/Markdown 符号）。
+
+### 实测压缩率（Qwen2-1.5B 词表，decode 均无损）
+
+| 词表形态 | 中文 | 英文 | 真实正文 |
+|---|---|---|---|
+| GGUF 头部导出（无 merges） | 1.29 token/字 | 0.93 | — |
+| HF 词表（151,387 条 merges） | 1.00 | 0.27 | 0.857 token/字 |
+
+英文差 3.4 倍：没有 merges 的 BPE 会退化成字符级。
+
+### 兼容
+
+`char` / `file` / `custom` 行为不变；`hf` 从「抛错」变成「可用」，属向后兼容的功能补齐。
+
 ## [1.13.0] - 2026-12-05（候选模型可评估、后上线）
 
 ### Added

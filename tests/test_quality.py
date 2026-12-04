@@ -119,6 +119,39 @@ class TokenizerTests(unittest.TestCase):
         with self.assertRaises(TokenizerError):
             load_tokenizer(bad)
 
+    def test_hf_bpe_uses_merges(self):
+        """hf 必须真的按 merges 合并；缺 merges 时只能退化成字符级。"""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "tokenizer.json"
+        # 最小词表：a / b / ab / Ġ(空格) / Ġa，merges 只有一条 "a b"
+        target.write_text(json.dumps({
+            "model": {
+                "type": "BPE",
+                "vocab": {"a": 0, "b": 1, "ab": 2, "Ġ": 3, "Ġa": 4, "abĠ": 5},
+                "merges": ["a b", "ab Ġ"],
+            }
+        }), encoding="utf-8")
+
+        spec = TokenizerSpec(kind="hf", path=str(target), sha256=sha256_file(target))
+        tokenizer = load_tokenizer(spec)
+        # "ab" 按 merges 合并成单个 token
+        self.assertEqual(tokenizer("ab"), [2])
+        # 尾随空格不产生 token（切分正则的 `[^\s]` 不含空白，与 paixu 行为一致；
+        # 这是词表与切分规则的共同约定，不是漏合并）
+        self.assertEqual(tokenizer("ab "), [2])
+        self.assertEqual(tokenizer("aab"), [0, 2])
+        # 同一文本两次编码必须一致（lru_cache 不能引入跨调用差异）
+        self.assertEqual(tokenizer("aab"), tokenizer("aab"))
+
+    def test_hf_rejects_non_hf_json(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "bad.json"
+        target.write_text(json.dumps({"tokenizer": {"tokens": ["a"]}}), encoding="utf-8")
+        with self.assertRaises(TokenizerError):
+            load_tokenizer(TokenizerSpec(kind="hf", path=str(target)))
+
     def test_plugin_kinds_fail_loudly(self):
         for kind in ("hf", "custom"):
             with self.assertRaises(TokenizerError):

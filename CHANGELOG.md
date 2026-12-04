@@ -11,6 +11,26 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.5.0] - 2026-12-04（P3：知识层）
+
+### Added
+
+- **摄取与切块**：目录/文件读取（Markdown/TXT/JSON/CSV 等），标题优先切块 +
+  固定窗口 + 重叠；chunk 带标题/来源/内容哈希，标题只取当前小节（避免文档标题污染全篇）
+- **BM25**：纯 Python 倒排索引，增量删除；10k chunk 实测 p95 **18.65ms**
+- **SQLite FTS5 后端**：标准库持久化，token 化后写入 FTS5，适合单机中等语料
+- **混合检索**：RRF 融合 BM25/向量；`HashingEmbedder` + 内存向量索引（离线演示）
+- **重排**：词法重排；预留 provider rerank
+- **引用**：`format_citations` / `render_context` / `citation_coverage`
+- **索引管理**：增量构建（内容哈希）、文档删除、manifest（来源哈希/文档哈希/chunk 数）
+- **CLI**：`index build` / `search` / `context` / `stats` / `drop`
+- 默认：`knowledge.index.backend=sqlite`、`retrieval.mode=bm25`、`features.rag=false`
+
+### Tests
+
+- 208 passed（新增 12 项：分词、切块、BM25 排序/删除/性能、RRF、引用覆盖、
+  SQLite 持久化、增量重建、CLI）
+
 ## [1.4.0] - 2026-12-04（P2：记忆层）
 
 ### Added

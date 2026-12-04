@@ -113,7 +113,7 @@
           "type": "object",
           "additionalProperties": true,
           "properties": {
-            "backend": { "type": "string", "default": "memory" },
+            "backend": { "type": "string", "enum": ["memory", "sqlite"], "default": "sqlite" },
             "path": { "type": "string", "default": ".peasy/index.sqlite3" }
           }
         },
@@ -121,7 +121,7 @@
           "type": "object",
           "additionalProperties": true,
           "properties": {
-            "mode": { "type": "string", "enum": ["bm25", "vector", "hybrid"], "default": "hybrid" },
+            "mode": { "type": "string", "enum": ["bm25", "vector", "hybrid"], "default": "bm25" },
             "top_k": { "type": "integer", "minimum": 1, "default": 8 },
             "rerank": { "type": "boolean", "default": false }
           }

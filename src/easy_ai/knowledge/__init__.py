@@ -1,12 +1,21 @@
-"""知识层：摄取、切块、索引、混合检索、重排、引用。
-
-P0 只提供 Null 实现；P3 起填充 BM25 / 向量 / 混合检索。
-"""
+"""知识层：摄取、切块、索引、混合检索、重排、引用。"""
 from __future__ import annotations
 
 from typing import Any, Sequence
 
-from .types import Hit
+from .bm25 import BM25Index
+from .chunk import chunk_document
+from .citation import citation_coverage, format_citations, render_context
+from .hybrid import HybridRetriever, rrf
+from .index import IndexManager, create_index
+from .manifest import IndexManifest
+from .query import KnowledgeBase
+from .rerank import LexicalReranker, ProviderReranker
+from .source import content_hash, load_documents
+from .sqlite_index import SqliteFTSIndex
+from .text import fts_document, fts_query, tokens
+from .types import Chunk, Document, Hit
+from .vector import HashingEmbedder, MemoryVectorIndex
 
 
 class NullIndex:
@@ -38,4 +47,31 @@ class NullRetriever:
         return []
 
 
-__all__ = ["Hit", "NullIndex", "NullRetriever"]
+__all__ = [
+    "BM25Index",
+    "Chunk",
+    "Document",
+    "HashingEmbedder",
+    "Hit",
+    "HybridRetriever",
+    "IndexManager",
+    "IndexManifest",
+    "KnowledgeBase",
+    "LexicalReranker",
+    "MemoryVectorIndex",
+    "NullIndex",
+    "NullRetriever",
+    "ProviderReranker",
+    "SqliteFTSIndex",
+    "chunk_document",
+    "citation_coverage",
+    "content_hash",
+    "create_index",
+    "format_citations",
+    "fts_document",
+    "fts_query",
+    "load_documents",
+    "render_context",
+    "rrf",
+    "tokens",
+]

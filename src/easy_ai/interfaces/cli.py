@@ -23,7 +23,6 @@ _STUBS = {
     "serve": "P7 接口层",
     "tool": "P4 行动层",
     "mcp": "P4 行动层",
-    "index": "P3 知识层",
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
     "plugin": "P9 生态",
@@ -135,6 +134,36 @@ def add_subparsers(subparsers) -> None:
             child.add_argument("path", help="旧 memory.json 路径")
     p_memory.set_defaults(_peasy_handler="memory")
 
+    # index
+    p_index = subparsers.add_parser("index", help="知识索引：构建 / 检索 / 统计 / 删除")
+    index_sub = p_index.add_subparsers(dest="index_cmd")
+    for name, help_text in (
+        ("build", "构建或增量更新索引"),
+        ("search", "检索片段"),
+        ("context", "检索并组装引用上下文"),
+        ("stats", "索引统计"),
+        ("drop", "清空索引（需 --yes）"),
+    ):
+        child = index_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name == "build":
+            child.add_argument("--path", action="append", default=[], help="文件或目录，可重复")
+            child.add_argument("--force", action="store_true", help="忽略哈希，全部重建")
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name in ("search", "context"):
+            child.add_argument("query", help="查询文本")
+            child.add_argument("--top-k", type=int, default=8, help="返回条数")
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "search":
+            child.add_argument("--mode", default=None, help="bm25 / vector / hybrid")
+        if name == "context":
+            child.add_argument("--max-chars", type=int, default=4000, help="上下文最大字符数")
+        if name == "stats":
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "drop":
+            child.add_argument("--yes", action="store_true", help="确认删除")
+    p_index.set_defaults(_peasy_handler="index")
+
     # 桩命令
     for name in _STUBS:
         _add_stub(subparsers, name)
@@ -234,6 +263,91 @@ def _cmd_config(args: argparse.Namespace) -> bool:
     if args.config_cmd == "migrate":
         config.save(args.out)
         print(f"已写入 v{config.get('schema_version')}：{args.out}")
+        return True
+
+    return False
+
+
+def _cmd_index(args: argparse.Namespace) -> bool:
+    from ..knowledge import IndexManager, KnowledgeBase
+
+    if not getattr(args, "index_cmd", None):
+        print("用法：peasy-ai index {build|search|context|stats|drop}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+
+    if args.index_cmd == "build":
+        manager = IndexManager(config)
+        try:
+            result = manager.build(args.path or None, force=args.force)
+        finally:
+            manager.close()
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"文档 {result['documents']}（新增 {result['added_docs']} / 跳过 "
+                f"{result['skipped_docs']} / 移除 {result['removed_docs']}），"
+                f"chunk {result['chunks']}，后端 {result['backend']}"
+            )
+        return True
+
+    if args.index_cmd == "search":
+        manager = IndexManager(config)
+        try:
+            hits = manager.search(args.query, top_k=args.top_k, mode=args.mode)
+        finally:
+            manager.close()
+        if args.json:
+            print(json.dumps([hit.to_dict() for hit in hits], ensure_ascii=False, indent=2))
+        else:
+            for hit in hits:
+                text = (hit.metadata.get("raw_text") or hit.text).replace("\n", " ")[:60]
+                print(f"{hit.score:.6f}  {hit.doc_id}:{hit.chunk_id}  {text}")
+        return True
+
+    if args.index_cmd == "context":
+        kb = KnowledgeBase(config)
+        try:
+            payload = kb.context(args.query, top_k=args.top_k, max_chars=args.max_chars)
+        finally:
+            kb.close()
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(payload["context"])
+            print("\n引用：")
+            for citation in payload["citations"]:
+                print(f"  [{citation['n']}] {citation.get('source', citation['doc_id'])}")
+        return True
+
+    if args.index_cmd == "stats":
+        manager = IndexManager(config)
+        try:
+            payload = manager.stats()
+        finally:
+            manager.close()
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"后端 {payload['backend']}  chunk {payload['count']}  文档 {payload.get('docs', 0)}")
+            print(f"路径 {payload['path']}  模式 {payload['mode']}")
+            manifest = payload.get("manifest") or {}
+            if manifest.get("source_hash"):
+                print(f"来源哈希 {manifest['source_hash']}  构建于 {manifest.get('created_at')}")
+        return True
+
+    if args.index_cmd == "drop":
+        if not args.yes:
+            print("清空索引不可逆；确认后加 --yes 重跑")
+            raise SystemExit(2)
+        manager = IndexManager(config)
+        try:
+            count = manager.drop()
+        finally:
+            manager.close()
+        print(f"已清空 {count} 个 chunk")
         return True
 
     return False
@@ -436,6 +550,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_config(args)
     if handler == "memory":
         return _cmd_memory(args)
+    if handler == "index":
+        return _cmd_index(args)
     if handler == "model":
         return _cmd_model(args)
     if handler == "stub":

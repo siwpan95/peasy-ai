@@ -87,8 +87,8 @@ DEFAULTS: Dict[str, Any] = {
         "enabled": False,
         "sources": [],
         "chunk": {"strategy": "heading", "size": 800, "overlap": 80},
-        "index": {"backend": "memory", "path": ".peasy/index.sqlite3"},
-        "retrieval": {"mode": "hybrid", "top_k": 8, "rerank": False},
+        "index": {"backend": "sqlite", "path": ".peasy/index.sqlite3"},
+        "retrieval": {"mode": "bm25", "top_k": 8, "rerank": False},
     },
     "memory": {
         "store": {"backend": "json", "path": ".peasy/memory.json"},
@@ -372,6 +372,16 @@ class Config:
         working_tokens = self.get("memory.working_tokens")
         if not isinstance(working_tokens, int) or working_tokens < 256:
             result.errors.append("memory.working_tokens 必须是 >=256 的整数")
+
+        index_backend = self.get("knowledge.index.backend")
+        if index_backend not in ("memory", "sqlite"):
+            result.errors.append("knowledge.index.backend 必须是 memory 或 sqlite")
+        strategy = self.get("knowledge.chunk.strategy")
+        if strategy not in ("fixed", "paragraph", "heading", "semantic", "parent_child"):
+            result.errors.append("knowledge.chunk.strategy 取值非法")
+        retrieval_mode = self.get("knowledge.retrieval.mode")
+        if retrieval_mode not in ("bm25", "vector", "hybrid"):
+            result.errors.append("knowledge.retrieval.mode 必须是 bm25 / vector / hybrid")
 
         return result
 

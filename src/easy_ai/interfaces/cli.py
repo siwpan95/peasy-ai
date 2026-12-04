@@ -849,20 +849,24 @@ def _print_run(result, as_json: bool) -> None:
 
 
 def _cmd_run(args: argparse.Namespace) -> bool:
+    from ..kernel.errors import PeasyError
     from ..orchestration import Orchestrator
 
     config = Config.load(args.config)
-    orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
-
-    if args.workflow:
-        result = orchestrator.run_workflow_file(
-            args.workflow, _parse_inputs(args.input), thread_id=args.thread
-        )
-    elif args.agent:
-        result = orchestrator.run_agent(args.agent, args.task, thread_id=args.thread)
-    else:
-        print("需要 --workflow <path> 或 --agent <name> 之一")
-        raise SystemExit(2)
+    try:
+        orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
+        if args.workflow:
+            result = orchestrator.run_workflow_file(
+                args.workflow, _parse_inputs(args.input), thread_id=args.thread
+            )
+        elif args.agent:
+            result = orchestrator.run_agent(args.agent, args.task, thread_id=args.thread)
+        else:
+            print("需要 --workflow <path> 或 --agent <name> 之一")
+            raise SystemExit(2)
+    except PeasyError as exc:
+        print(f"[{exc.code}] {exc.message}")
+        raise SystemExit(1)
 
     _print_run(result, args.json)
     if result.status != "finished":
@@ -909,8 +913,14 @@ def _cmd_agent(args: argparse.Namespace) -> bool:
         return True
 
     if args.agent_cmd == "run":
-        orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
-        result = orchestrator.run_agent(args.name, args.task, thread_id=args.thread)
+        from ..kernel.errors import PeasyError
+
+        try:
+            orchestrator = Orchestrator.from_config(config, tools=_tool_executor(config))
+            result = orchestrator.run_agent(args.name, args.task, thread_id=args.thread)
+        except PeasyError as exc:
+            print(f"[{exc.code}] {exc.message}")
+            raise SystemExit(1)
         _print_run(result, args.json)
         if result.status != "finished":
             raise SystemExit(1)
@@ -955,8 +965,14 @@ def _cmd_runs(args: argparse.Namespace) -> bool:
         return True
 
     if args.runs_cmd == "resume":
-        Orchestrator.from_config(config, tools=_tool_executor(config))  # 复用功能开关校验
-        result = orchestrator.resume(args.thread_id)
+        from ..kernel.errors import PeasyError
+
+        try:
+            Orchestrator.from_config(config, tools=_tool_executor(config))  # 复用功能开关校验
+            result = orchestrator.resume(args.thread_id)
+        except PeasyError as exc:
+            print(f"[{exc.code}] {exc.message}")
+            raise SystemExit(1)
         _print_run(result, args.json)
         if result.status != "finished":
             raise SystemExit(1)

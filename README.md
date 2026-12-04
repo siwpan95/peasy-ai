@@ -38,7 +38,7 @@ peasy-ai agent run calc --task "算一下 6*7"
 peasy-ai runs list
 ```
 
-> 工具与 MCP 默认关闭：在配置里把 `tools.enabled` / `mcp.enabled` 设为 `true` 才可用；
+> 工具、MCP、编排默认关闭：在配置里把 `tools.enabled` / `mcp.enabled` / `features.graph` 设为 `true` 才可用；
 > `net` 及以上风险默认需要审批令牌（`peasy-ai tool approve`）。
 
 架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，阶段路线见 [PLAN.md](PLAN.md) §16。

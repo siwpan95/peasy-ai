@@ -11,6 +11,31 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.4.0] - 2026-12-04（P2：记忆层）
+
+### Added
+
+- **五层记忆**：工作（分区 + token 预算 + 压缩）、会话（包装现有 SessionManager）、
+  情景（时间线/显著度）、语义（事实 + 有效期 + 冲突消解）、程序（技能）、画像（偏好）
+- **两种存储后端**：`json`（原子写、零依赖）、`sqlite`（标准库、索引、可多进程读）；
+  `memory.store.backend` / `memory.store.path` 配置切换
+- **记忆管理器** `MemoryManager`：装配五层、统一 search/forget、统计、旧数据迁移
+- **巩固** `Consolidator`：情景去重、语义置信度衰减（按 `decay_days`）
+- **隐私** `Privacy`：导出、按条件删除、保留期、审计 JSONL（只记选择条件，不记正文）
+- **CLI**：`memory list` / `search` / `stats` / `consolidate` / `export` /
+  `forget`（需 `--yes`）/ `import-legacy`
+- `Runtime` 注册 `memory/manager`；默认仍解析到 `NullMemory`（能力关闭）
+
+### Changed
+
+- 旧 `MemoryStore` JSON 迁移策略：问答与会话都按**情景记忆**保留；
+  同一问题的多个候选回答不再被语义冲突消解误删
+
+### Tests
+
+- 196 passed（新增 12 项：JSON/SQLite 往返、语义有效期、工作记忆压缩、
+  巩固去重/衰减、旧数据迁移、删除审计、CLI）
+
 ## [1.3.0] - 2026-12-04（P1：模型层）
 
 ### Added

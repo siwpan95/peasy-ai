@@ -24,7 +24,6 @@ _STUBS = {
     "tool": "P4 行动层",
     "mcp": "P4 行动层",
     "index": "P3 知识层",
-    "memory": "P2 记忆层",
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
     "plugin": "P9 生态",
@@ -96,6 +95,45 @@ def add_subparsers(subparsers) -> None:
             child.add_argument("--strategy", default=None, help="路由策略")
             child.add_argument("--max-tokens", type=int, default=None, help="最大生成 token")
     p_model.set_defaults(_peasy_handler="model")
+
+    # memory
+    p_memory = subparsers.add_parser("memory", help="记忆层：列表 / 检索 / 巩固 / 导出 / 删除 / 迁移")
+    memory_sub = p_memory.add_subparsers(dest="memory_cmd")
+    for name, help_text in (
+        ("list", "列出记忆条目"),
+        ("search", "按关键词检索"),
+        ("stats", "统计各类记忆数量"),
+        ("consolidate", "去重与置信度衰减"),
+        ("export", "导出为 JSON"),
+        ("forget", "按条件删除（需 --yes）"),
+        ("import-legacy", "迁移 1.x MemoryStore JSON"),
+    ):
+        child = memory_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name in ("list", "search"):
+            child.add_argument("--kind", default=None, help="episodic / semantic / procedural / profile")
+            child.add_argument("--scope", default=None, help="命名空间")
+            child.add_argument("--limit", type=int, default=20, help="返回条数")
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "search":
+            child.add_argument("query", help="关键词")
+        if name == "stats":
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "consolidate":
+            child.add_argument("--scope", default=None, help="限定命名空间")
+        if name == "export":
+            child.add_argument("--scope", default=None, help="限定命名空间")
+            child.add_argument("--out", default=None, help="输出文件（默认打印）")
+        if name == "forget":
+            child.add_argument("--id", action="append", default=[], help="按 id 删除，可重复")
+            child.add_argument("--kind", default=None, help="按类型删除")
+            child.add_argument("--scope", default=None, help="按命名空间删除")
+            child.add_argument("--before", default=None, help="删除该时间之前的条目")
+            child.add_argument("--text", default=None, help="按关键词删除")
+            child.add_argument("--yes", action="store_true", help="确认执行删除")
+        if name == "import-legacy":
+            child.add_argument("path", help="旧 memory.json 路径")
+    p_memory.set_defaults(_peasy_handler="memory")
 
     # 桩命令
     for name in _STUBS:
@@ -196,6 +234,88 @@ def _cmd_config(args: argparse.Namespace) -> bool:
     if args.config_cmd == "migrate":
         config.save(args.out)
         print(f"已写入 v{config.get('schema_version')}：{args.out}")
+        return True
+
+    return False
+
+
+def _cmd_memory(args: argparse.Namespace) -> bool:
+    from ..memory import MemoryManager
+
+    if not getattr(args, "memory_cmd", None):
+        print("用法：peasy-ai memory {list|search|stats|consolidate|export|forget|import-legacy}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    manager = MemoryManager.from_config(config)
+
+    def emit(items, as_json: bool) -> None:
+        if as_json:
+            print(json.dumps([item.to_dict() for item in items], ensure_ascii=False, indent=2))
+            return
+        for item in items:
+            text = item.text.replace("\n", " ")[:60]
+            print(f"{item.id:12} {item.kind:10} {item.scope:10} {item.confidence:.2f}  {text}")
+
+    if args.memory_cmd == "list":
+        emit(manager.store.all(kind=args.kind, scope=args.scope)[: args.limit], args.json)
+        return True
+
+    if args.memory_cmd == "search":
+        items = manager.search(args.query, kind=args.kind, scope=args.scope, limit=args.limit)
+        emit(items, args.json)
+        return True
+
+    if args.memory_cmd == "stats":
+        payload = manager.stats()
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"后端 {payload['backend']}  总数 {payload['count']}")
+            print("类型 " + ", ".join(f"{key}={value}" for key, value in payload["kinds"].items()))
+            print("范围 " + ", ".join(f"{key}={value}" for key, value in payload["scopes"].items()))
+        return True
+
+    if args.memory_cmd == "consolidate":
+        print(json.dumps(manager.consolidate(args.scope), ensure_ascii=False, indent=2))
+        return True
+
+    if args.memory_cmd == "export":
+        payload = manager.export(args.scope)
+        if args.out:
+            from pathlib import Path
+
+            target = Path(args.out).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"已导出 {payload['count']} 条：{target}")
+        else:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return True
+
+    if args.memory_cmd == "forget":
+        selector = {}
+        if args.id:
+            selector["ids"] = args.id
+        if args.kind:
+            selector["kind"] = args.kind
+        if args.scope:
+            selector["scope"] = args.scope
+        if args.before:
+            selector["before"] = args.before
+        if args.text:
+            selector["text"] = args.text
+        if not selector:
+            print("至少给一个条件：--id / --kind / --scope / --before / --text")
+            raise SystemExit(2)
+        if not args.yes:
+            print("删除不可逆；确认后加 --yes 重跑")
+            raise SystemExit(2)
+        print(f"已删除 {manager.forget(selector)} 条")
+        return True
+
+    if args.memory_cmd == "import-legacy":
+        print(json.dumps(manager.import_legacy(args.path), ensure_ascii=False))
         return True
 
     return False
@@ -314,6 +434,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_init(args)
     if handler == "config":
         return _cmd_config(args)
+    if handler == "memory":
+        return _cmd_memory(args)
     if handler == "model":
         return _cmd_model(args)
     if handler == "stub":

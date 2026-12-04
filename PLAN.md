@@ -1,7 +1,7 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 / P1 已完成（1.2.0 / 1.3.0，2026-12-04）；P2 起待推进
-> **版本**：v1.2 ／ 2026-12-04
+> **状态**：P0 / P1 / P2 已完成（1.2.0 / 1.3.0 / 1.4.0，2026-12-04）；P3 起待推进
+> **版本**：v1.3 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1319,7 +1319,7 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
   预算超限报 `BudgetExceeded`；无网络默认零请求
 - 默认：`features.llm=false`，只有 `local_tiny` 与 `mock` 可用
 
-### 16.4 P2 · 记忆层
+### 16.4 P2 · 记忆层 —— ✅ 已完成（1.4.0）
 
 - `memory/types.py` + working/session/episodic/semantic/procedural/profile
 - `memory/stores/{json,sqlite}`；迁移现有 `MemoryStore` 数据

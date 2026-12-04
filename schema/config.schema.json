@@ -132,6 +132,15 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
+        "store": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "backend": { "type": "string", "enum": ["json", "sqlite"], "default": "json" },
+            "path": { "type": "string", "default": ".peasy/memory.json" }
+          }
+        },
+        "working_tokens": { "type": "integer", "minimum": 256, "default": 4096 },
         "session": {
           "type": "object",
           "additionalProperties": true,
@@ -164,6 +173,13 @@
           "properties": {
             "enabled": { "type": "boolean", "default": false },
             "schedule": { "type": "string", "enum": ["manual", "hourly", "daily"], "default": "manual" }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "path": { "type": "string", "default": "" }
           }
         }
       }

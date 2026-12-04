@@ -91,10 +91,13 @@ DEFAULTS: Dict[str, Any] = {
         "retrieval": {"mode": "hybrid", "top_k": 8, "rerank": False},
     },
     "memory": {
+        "store": {"backend": "json", "path": ".peasy/memory.json"},
+        "working_tokens": 4096,
         "session": {"enabled": True, "max_history": 10, "ttl_minutes": 30},
         "episodic": {"enabled": False, "store": "json"},
         "semantic": {"enabled": False, "store": "json", "decay_days": 90},
         "consolidate": {"enabled": False, "schedule": "manual"},
+        "audit": {"path": ""},
     },
     "tools": {
         "enabled": False,
@@ -362,6 +365,13 @@ class Config:
         paths = self.get("plugins.paths")
         if not isinstance(paths, list):
             result.errors.append("plugins.paths 必须是列表")
+
+        backend = self.get("memory.store.backend")
+        if backend not in ("json", "sqlite"):
+            result.errors.append("memory.store.backend 必须是 json 或 sqlite")
+        working_tokens = self.get("memory.working_tokens")
+        if not isinstance(working_tokens, int) or working_tokens < 256:
+            result.errors.append("memory.working_tokens 必须是 >=256 的整数")
 
         return result
 

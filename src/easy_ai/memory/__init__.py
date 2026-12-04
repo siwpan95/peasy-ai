@@ -1,12 +1,22 @@
 """记忆层：工作 / 会话 / 情景 / 语义 / 程序 / 画像。
 
-P0 只提供 Null 实现；现有键值记忆仍在 ``easy_ai.ai.memory``，P2 迁移。
+默认仍只启用会话记忆；其余层由 ``memory.*`` 配置与 ``features`` 控制。
 """
 from __future__ import annotations
 
 from typing import Any, Iterable
 
-from .types import MemoryItem
+from .consolidate import Consolidator
+from .episodic import EpisodicMemory
+from .manager import MemoryManager
+from .privacy import Privacy
+from .procedural import ProceduralMemory
+from .profile import ProfileMemory
+from .semantic import SemanticMemory
+from .session import SessionMemory
+from .stores import BaseMemoryStore, JsonMemoryStore, SqliteMemoryStore, create_store
+from .types import MemoryItem, utc_now
+from .working import WorkingMemory
 
 
 class NullMemory:
@@ -28,4 +38,21 @@ class NullMemory:
         return ()
 
 
-__all__ = ["MemoryItem", "NullMemory"]
+__all__ = [
+    "BaseMemoryStore",
+    "Consolidator",
+    "EpisodicMemory",
+    "JsonMemoryStore",
+    "MemoryItem",
+    "MemoryManager",
+    "NullMemory",
+    "Privacy",
+    "ProceduralMemory",
+    "ProfileMemory",
+    "SemanticMemory",
+    "SessionMemory",
+    "SqliteMemoryStore",
+    "WorkingMemory",
+    "create_store",
+    "utc_now",
+]

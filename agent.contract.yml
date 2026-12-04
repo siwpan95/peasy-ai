@@ -1,0 +1,8 @@
+schema: agent-entry-contract/v1
+repo: ai-dacao-peasy
+role: 判定器与训练（gold/模型注册/晋级）
+entrypoint: python -m easy_ai --help
+verification: python -m pytest tests -q
+controlled_by: agent
+owns: 质量判定/模型生命周期/gold 集
+forbids: 内容事实/生成器/会话总控

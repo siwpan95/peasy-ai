@@ -15,14 +15,16 @@
 | 已落地 | 说明 |
 |---|---|
 | 内核 | 契约、注册表、容器、事件、配置、开关、生命周期、版本 |
+| 模型层 | `mock` / `local-tiny` / `openai_compat` / `ollama`；路由、回退、熔断、预算、结构化输出 |
 | 配置 v2 | `schema/config.schema.json`；v1 自动迁移；`PEASY__A__B` 环境变量覆盖 |
-| CLI 骨架 | `doctor` / `init` / `config`（show/validate/explain/migrate）可用；其余命令注册为桩 |
-| 导入预算 | `import easy_ai` 191ms → 约 14ms（包根惰性加载） |
+| CLI | `doctor` / `init` / `config` / `model`（list/probe/chat）可用；其余命令注册为桩 |
+| 导入预算 | `import easy_ai` 191ms → 约 6ms（包根惰性加载） |
 
 ```bash
 pip install -e .
 peasy-ai doctor
-peasy-ai config validate
+peasy-ai model list
+peasy-ai model chat --message "你好"
 ```
 
 架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，阶段路线见 [PLAN.md](PLAN.md) §16。

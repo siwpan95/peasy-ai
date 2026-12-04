@@ -29,6 +29,8 @@ class PeasyError(Exception):
         self.message = text
         self.details: Dict[str, Any] = dict(details or {})
         self.user_message = user_message or text
+        if "retryable" in self.details:
+            self.retryable = bool(self.details["retryable"])
 
     def to_dict(self) -> Dict[str, Any]:
         return {

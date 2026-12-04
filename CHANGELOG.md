@@ -11,6 +11,33 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.3.0] - 2026-12-04（P1：模型层）
+
+### Added
+
+- **四个 provider**：`mock`（离线确定性）、`local_tiny`（包装现有 AICore 规则/记忆/
+  马尔科夫链路）、`openai_compat`（stdlib HTTP + SSE，覆盖 OpenAI/DeepSeek/Qwen/
+  vLLM/LM Studio）、`ollama`（原生 `/api/chat`、`/api/embed`、NDJSON 流式）
+- **ModelRouter**：`manual` / `cost_first` / `quality_first` / `latency_first` /
+  `round_robin`；回退链、熔断（失败阈值 + 冷却）、单轮 token 与单日成本预算
+- **结构化输出**：原生 JSON Schema 优先，缺失时提示词 + 解析 + 一次修复环
+- **工具调用归一化**：ToolSpec / OpenAI dict 互转、流式参数累积
+- **用量计量**：token 估算、每千 token 成本、UsageMeter
+- **CLI**：`model list` / `model probe` / `model chat`（支持 `--stream`）
+- 配置新增 provider 单价、质量、延迟、上下文窗口等字段；`${env:}` / `${secret:}`
+  在 provider 装配时解析
+
+### Changed
+
+- `Runtime` 注册全部 provider 类型与 `local-tiny` 别名
+- `PeasyError` 支持按实例覆盖 `retryable`（HTTP 429/5xx 可重试，4xx 不可重试）
+- 默认 provider 仍为 `local-tiny`，远程 provider 全部关闭
+
+### Tests
+
+- 184 passed（新增模型层 18 项：本地 HTTP 夹具覆盖对话/流式/嵌入/错误码、
+  路由回退/预算/熔断、结构化修复环、工具调用累积、CLI）
+
 ## [1.2.0] - 2026-12-04（P0：内核骨架）
 
 按 `PLAN.md` 启动 2.0 框架落地。本版**只加骨架，不改旧行为**。

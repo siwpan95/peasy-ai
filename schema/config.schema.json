@@ -56,7 +56,16 @@
               "base_url": { "type": "string" },
               "api_key": { "type": "string" },
               "model": { "type": "string" },
-              "timeout_s": { "type": "number", "exclusiveMinimum": 0 }
+              "embedding_model": { "type": "string" },
+              "timeout_s": { "type": "number", "exclusiveMinimum": 0 },
+              "context_window": { "type": "integer", "minimum": 0 },
+              "cost_per_1k_input": { "type": "number", "minimum": 0 },
+              "cost_per_1k_output": { "type": "number", "minimum": 0 },
+              "quality": { "type": "number", "minimum": 0, "maximum": 100 },
+              "latency_ms": { "type": "number", "minimum": 0 },
+              "tools": { "type": "boolean" },
+              "json_schema": { "type": "boolean" },
+              "embeddings": { "type": "boolean" }
             }
           }
         },
@@ -70,6 +79,9 @@
               "default": "manual"
             },
             "fallback": { "type": "array", "items": { "type": "string" }, "default": [] },
+            "fallback_on_error": { "type": "boolean", "default": true },
+            "failure_threshold": { "type": "integer", "minimum": 1, "default": 3 },
+            "cooldown_s": { "type": "number", "exclusiveMinimum": 0, "default": 60 },
             "budget": {
               "type": "object",
               "additionalProperties": true,

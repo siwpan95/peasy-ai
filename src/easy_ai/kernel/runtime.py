@@ -48,10 +48,15 @@ class Runtime:
         from easy_ai.knowledge import NullIndex, NullRetriever
         from easy_ai.memory import NullMemory
         from easy_ai.models import NullProvider
+        from easy_ai.models.providers import PROVIDERS
         from easy_ai.reasoning import SingleStepPlanner
         from easy_ai.telemetry import NullExporter, Tracer
 
         self.context.register("models", "null", NullProvider)
+        for type_name, factory in PROVIDERS.items():
+            self.context.register("models", type_name, factory)
+        # 配置里的默认键是 local-tiny（连字符），与类型名 local_tiny 并存
+        self.context.register("models", "local-tiny", PROVIDERS["local_tiny"])
         self.context.register("tools", "deny", DenyTool)
         self.context.register("memory", "null", NullMemory)
         self.context.register("index", "null", NullIndex)

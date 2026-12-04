@@ -1,4 +1,38 @@
-"""模型 provider 实现目录。
+"""provider 注册表：type → 类；按配置创建实例。"""
+from __future__ import annotations
 
-P0 只保留空目录与约定；P1 起加入 mock / openai_compat / ollama / local_tiny。
-"""
+from typing import Any, Callable, Dict, Optional
+
+from .local_tiny import LocalTinyProvider
+from .mock import MockProvider
+from .ollama import OllamaProvider
+from .openai_compat import OpenAICompatProvider
+
+PROVIDERS: Dict[str, Callable[..., Any]] = {
+    "mock": MockProvider,
+    "local_tiny": LocalTinyProvider,
+    "openai_compat": OpenAICompatProvider,
+    "ollama": OllamaProvider,
+}
+
+
+def create_provider(type_name: str, config: Optional[dict] = None):
+    try:
+        factory = PROVIDERS[type_name]
+    except KeyError as exc:
+        from ...kernel.errors import ContractError
+
+        raise ContractError(
+            f"未知 provider 类型：{type_name}；可用：{', '.join(sorted(PROVIDERS))}"
+        ) from exc
+    return factory(config or {})
+
+
+__all__ = [
+    "LocalTinyProvider",
+    "MockProvider",
+    "OllamaProvider",
+    "OpenAICompatProvider",
+    "PROVIDERS",
+    "create_provider",
+]

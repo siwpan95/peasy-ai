@@ -28,7 +28,6 @@ _STUBS = {
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
     "plugin": "P9 生态",
-    "model": "P1 模型层",
     "quality": "P8 领域包",
 }
 
@@ -74,6 +73,29 @@ def add_subparsers(subparsers) -> None:
         if name == "migrate":
             child.add_argument("--out", default="peasy.config.json", help="输出路径")
     p_config.set_defaults(_peasy_handler="config")
+
+    # model
+    p_model = subparsers.add_parser("model", help="模型层：列表 / 探测 / 对话")
+    model_sub = p_model.add_subparsers(dest="model_cmd")
+    for name, help_text in (
+        ("list", "列出配置的 provider 与能力"),
+        ("probe", "探测 provider 可用性"),
+        ("chat", "向指定 provider 发一条消息"),
+    ):
+        child = model_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name == "list":
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "probe":
+            child.add_argument("name", nargs="?", default=None, help="provider 名称（默认全部已启用）")
+            child.add_argument("--live", action="store_true", help="实际发一条短消息")
+        if name == "chat":
+            child.add_argument("--provider", default=None, help="provider 名称（默认按路由策略）")
+            child.add_argument("--message", default="你好", help="用户消息")
+            child.add_argument("--stream", action="store_true", help="流式输出")
+            child.add_argument("--strategy", default=None, help="路由策略")
+            child.add_argument("--max-tokens", type=int, default=None, help="最大生成 token")
+    p_model.set_defaults(_peasy_handler="model")
 
     # 桩命令
     for name in _STUBS:
@@ -179,6 +201,108 @@ def _cmd_config(args: argparse.Namespace) -> bool:
     return False
 
 
+def _cmd_model(args: argparse.Namespace) -> bool:
+    from ..models import ChatRequest, Message, ModelRouter
+
+    if not getattr(args, "model_cmd", None):
+        print("用法：peasy-ai model {list|probe|chat}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    router = ModelRouter(config)
+
+    if args.model_cmd == "list":
+        rows = router.describe()
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return True
+        print(f"默认 {router.default or '(未设置)'}  策略 {router.strategy}")
+        print(f"{'名称':14} {'类型':16} {'启用':4} {'可用':4} {'模型':16} 能力")
+        for row in rows:
+            caps = row["capabilities"]
+            flags = ",".join(
+                name for name in ("tools", "streaming", "json_schema", "embeddings", "rerank")
+                if caps.get(name)
+            )
+            print(
+                f"{row['name']:14} {row['type']:16} "
+                f"{'yes' if row['enabled'] else 'no':4} "
+                f"{'yes' if row['available'] else 'no':4} "
+                f"{row['model'][:16]:16} {flags}"
+            )
+        return True
+
+    if args.model_cmd == "probe":
+        names = [args.name] if args.name else [row["name"] for row in router.describe() if row["enabled"]]
+        if not names:
+            print("没有已启用的 provider")
+            return True
+        failures = 0
+        for name in names:
+            target = router.providers.get(name)
+            if target is None:
+                print(f"{name}: 未配置")
+                failures += 1
+                continue
+            available = target.provider.available()
+            line = f"{name}: {'可用' if available else '不可用'}（{target.type}）"
+            if available and getattr(args, "live", False):
+                try:
+                    response = target.provider.chat(
+                        ChatRequest(messages=[Message(role="user", content="ping")], max_tokens=8)
+                    )
+                    line += f" live=ok reply={response.message.content[:30]!r}"
+                except Exception as exc:
+                    line += f" live=fail {exc}"
+                    failures += 1
+            print(line)
+            if not available:
+                failures += 1
+        if failures:
+            raise SystemExit(1)
+        return True
+
+    if args.model_cmd == "chat":
+        request = ChatRequest(
+            messages=[Message(role="user", content=args.message)],
+            max_tokens=args.max_tokens,
+            stream=args.stream,
+        )
+        if args.provider:
+            target = router.providers.get(args.provider)
+            if target is None:
+                print(f"未配置 provider：{args.provider}")
+                raise SystemExit(1)
+            if args.stream:
+                for delta in target.provider.stream(request):
+                    if delta.content:
+                        print(delta.content, end="", flush=True)
+                print()
+            else:
+                response = target.provider.chat(request)
+                print(response.message.content)
+                print(
+                    f"[{args.provider} tokens={response.usage.total_tokens}]",
+                    file=sys.stderr,
+                )
+            return True
+        if args.stream:
+            for delta in router.stream(request, args.strategy):
+                if delta.content:
+                    print(delta.content, end="", flush=True)
+            print()
+        else:
+            response = router.chat(request, args.strategy)
+            print(response.message.content)
+            print(
+                f"[{response.model} tokens={response.usage.total_tokens}]",
+                file=sys.stderr,
+            )
+        return True
+
+    return False
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -190,6 +314,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_init(args)
     if handler == "config":
         return _cmd_config(args)
+    if handler == "model":
+        return _cmd_model(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

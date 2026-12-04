@@ -155,7 +155,17 @@ DEFAULTS: Dict[str, Any] = {
         "capture_content": False,
         "max_value_chars": 512,
     },
-    "server": {"enabled": False, "host": "127.0.0.1", "port": 8765},
+    "server": {
+        "enabled": False,
+        "host": "127.0.0.1",
+        "port": 8765,
+        "token": "",
+        "max_body_bytes": 1048576,
+        "cors": "",
+        "web": True,
+        "stream_ttl_s": 120,
+        "stream_wait_s": 15,
+    },
     "plugins": {"discovery": False, "paths": [], "allow": []},
 }
 
@@ -393,6 +403,15 @@ class Config:
         port = self.get("server.port")
         if not isinstance(port, int) or not 1 <= port <= 65535:
             result.errors.append("server.port 必须是 1-65535 的整数")
+        if not isinstance(self.get("server.token"), str):
+            result.errors.append("server.token 必须是字符串")
+        max_body = self.get("server.max_body_bytes")
+        if not isinstance(max_body, int) or max_body < 1024:
+            result.errors.append("server.max_body_bytes 必须是 >=1024 的整数")
+        for key in ("server.stream_ttl_s", "server.stream_wait_s"):
+            value = self.get(key)
+            if not isinstance(value, (int, float)) or value <= 0:
+                result.errors.append(f"{key} 必须是正数")
 
         exporter = self.get("telemetry.exporter")
         if exporter not in _TELEMETRY_EXPORTERS:

@@ -1,8 +1,8 @@
 # peasy-ai 框架全面拓展计划书
 
-> **状态**：P0 – P6 已完成（1.2.0 – 1.9.0）；P8 前置「质量契约 + facade + 桥接」已完成（1.8.0）；
-> P7 / P9 待推进；P8 剩余「`packs/quality` 收口 + `ai/*` 别名」
-> **版本**：v1.8 ／ 2026-12-04
+> **状态**：P0 – P7 已完成（1.2.0 – 1.10.0）；P8 前置「质量契约 + facade + 桥接」已完成（1.8.0）；
+> P9 待推进；P8 剩余「`packs/quality` 收口 + `ai/*` 别名」
+> **版本**：v1.9 ／ 2026-12-04
 > **目标版本**：2.0.0（P0–P4 先走 1.x 增量，P5 起进 2.0 beta）
 > **落地点**：本地仓 `peasy-ai`（Gitee `siwpan98/peasy-ai`）
 > **一句话**：把「配置驱动的对话核心」升级为「本地优先、零硬依赖、协议兼容的 AI 运行时」——
@@ -1381,15 +1381,17 @@ ai-dacao 的 `peasy` 服务可以无缝切过来。
 - 实现取舍：模型 judge 只留 `CallableJudge` 接口，不内置提示词 judge ——
   没有校准集之前，先上模型裁判等于给自己发合格证
 
-### 16.9 P7 · 接口层
+### 16.9 P7 · 接口层 —— ✅ 已完成（1.10.0）
 
-- `interfaces/{http,openai_api,web}.py`；`interfaces/tk` 迁移
-- OpenAI 兼容：`/v1/chat/completions`（流式 + tools）、`/v1/models`、`/v1/embeddings`
-- Web UI：单页，聊天 + trace 查看 + 配置只读 + 评测报告
-- CLI：`serve`
-- 验收：官方 OpenAI SDK 指向本服务可跑通；SSE 断线可重连；
-  非 localhost 无 token 拒绝启动
-- 默认：`features.server=false`
+- `interfaces/{http_api,openai_api,server,streams,web}.py`
+- OpenAI 兼容：`/v1/chat/completions`（流式，tools 透传）、`/v1/models`、`/v1/embeddings`
+- Web UI：单页调试面板（聊天 + 最近 trace + 接口索引），不含配置编辑
+- CLI：`serve [--host --port --token]`
+- 验收结果：官方 `openai` SDK 指向本服务，`models.list` / `chat` / `stream` 全部跑通；
+  SSE 断开后用 `GET /v1/streams/{id}` + `Last-Event-ID` 续传（生成在独立线程，
+  断连不中断）；`0.0.0.0` 且无 token 时 `assert_bind_safe` 直接拒绝启动（CLI 退出 1）
+- 默认：`features.server=false`；监听回环 + 无 token 是唯一免配置组合
+- 实现取舍：不引 FastAPI/uvicorn —— 零依赖是底线；生产部署前置反向代理即可
 
 ### 16.10 P8 · 领域包
 

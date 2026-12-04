@@ -1,4 +1,4 @@
 """接口层：CLI / HTTP / OpenAI 兼容 / Web UI。
 
-P0 只提供 CLI 骨架与 doctor/config 基础命令；HTTP 在 P7 落地。
+HTTP 走标准库（零依赖），入口是 ``ApiServer``；OpenAI 兼容映射在 ``openai_api``。
 """

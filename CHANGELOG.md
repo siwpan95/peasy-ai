@@ -11,6 +11,30 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.10.0] - 2026-12-04（P7：接口层）
+
+### Added
+
+- **HTTP 基座**：`http_api`（Router / App / 体积上限 / 鉴权 / 错误映射 / CORS），
+  零依赖，基于 `http.server`；非回环地址且无 token 时**拒绝启动**
+- **OpenAI 兼容**：`POST /v1/chat/completions`（含 SSE 流式）、`GET /v1/models`、
+  `POST /v1/embeddings`；请求/响应按 OpenAI 形状映射，未知字段忽略
+- **可续接流**：生成跑在独立线程、事件进 `StreamStore`，
+  `GET /v1/streams/{id}` + `Last-Event-ID` 从断点续传；断开不影响生成
+- **调试面板**：`/`（聊天 + 最近 trace），`server.web` 可关
+- **CLI**：`serve [--host --port --token]`；打印监听地址、鉴权状态、路由数
+- **配置**：`server.{token,max_body_bytes,cors,web,stream_ttl_s,stream_wait_s}`
+
+### Changed
+
+- `/v1/models` 只列已启用的 provider，避免客户端照着未启用模型调用后失败
+
+### Tests
+
+- 448 passed（新增 29：路由/鉴权/体积/超时/SSE 续接/OpenAI 映射/真实 socket）
+- 额外验收：官方 `openai` SDK 指向本服务，`models.list` / `chat.completions.create` /
+  `stream=True` 三条路径全部跑通（脚本 `.tmp` 内验证，未入库）
+
 ## [1.9.0] - 2026-12-04（P6：安全与评测）
 
 ### Added

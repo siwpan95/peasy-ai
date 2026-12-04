@@ -1,11 +1,11 @@
-# peasy-ai 架构（P0–P6）
+# peasy-ai 架构（P0–P7）
 
 > 本文件是 `PLAN.md` 的工程落地说明，随阶段更新。
-> 当前状态：**P0 – P6 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架、
+> 当前状态：**P0 – P7 完成**——12 层包、12 个 Protocol、9 类注册表、配置 v2、CLI 骨架、
 > 模型层（4 个 provider + 路由）、记忆层（五层 + JSON/SQLite）、知识层（BM25 + FTS5 + 引用）、
 > 行动层（工具 / 权限 / 沙箱 / 审批 / MCP）、编排层（图 / 检查点 / 副作用台账 / Agent / 多智能体 / A2A）、
 > 安全层（输入 / 输出 / 策略 / 污点 / 审计链）、评测层（指标 / judge / 门禁 / 回放）、
-> 可观测（span / 导出 / 脱敏 / 体检）；
+> 可观测（span / 导出 / 脱敏 / 体检）、接口层（HTTP + OpenAI 兼容 + SSE 续传）；
 > 所有新能力默认关闭，旧 127 项测试与 `selfcheck.py` 保持全绿。
 
 ## 1. 分层
@@ -23,7 +23,7 @@
 | L8 | `guardrails/` | 输入 / 输出 / 策略 / 污点 / 审计 | ✅ 规则版 + 审计链 |
 | L9 | `evaluation/` | 数据集、指标、judge、harness、报告、回放 | ✅ 指标 + 三道门禁 |
 | L10 | `telemetry/` | span、trace、metrics、脱敏、诊断 | ✅ span + jsonl + 体检 |
-| L11 | `interfaces/` | CLI / HTTP / OpenAI 兼容 / Web UI | CLI 骨架 |
+| L11 | `interfaces/` | CLI / HTTP / OpenAI 兼容 / Web UI | ✅ CLI + HTTP + 调试面板 |
 | — | `packs/` | 领域包清单与加载器 | 清单 + 加载器 |
 | — | `compat/` | 旧路径别名与弃用告警 | 机制 |
 
@@ -95,13 +95,12 @@ peasy-ai config validate
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
 | 工具调用开销（本地工具） | — | <1 ms | ≤5 ms |
 | MCP 一次往返（本地 stdio） | — | 约 0.2 s 启动 + 单次往返毫秒级 | — |
-| 测试 | 127 | 419 | 只增不减 |
+| 测试 | 127 | 448 | 只增不减 |
 
 ## 7. 下一步
 
-- P7：HTTP 服务与 OpenAI 兼容接口；
 - P8 剩余：`packs/quality` 收口、`ai/*` 仅留别名（契约与 facade 已在 1.8.0 落地）；
-- P9：插件生态。
+- P9：插件生态（`plugin` 命令仍是桩）。
 
 阶段门与验收见 `PLAN.md` §16。
 
@@ -149,3 +148,19 @@ resume(thread_id)
 
 三条不变量：结果可复现（跨进程逐字段相等）、响应结构受 `validate_response` 约束、
 异常类型在两种 transport 下一致。详见 `docs/CONTRACT-quality.md`。
+
+## 11. 接口层的请求链
+
+```
+POST /v1/chat/completions
+  ├─ Router.match（404 / 405）
+  ├─ App：鉴权（Bearer）→ 体积上限（413）
+  ├─ to_chat_request：OpenAI 形状 → ChatRequest（400）
+  ├─ GuardChain.check_input（注入 → 403 POLICY_DENIED）
+  ├─ ModelRouter.chat / stream
+  ├─ GuardChain.check_output（PII → 脱敏）
+  └─ to_openai_response / SSE chunk
+```
+
+流式请求的生成在独立线程，事件进 `StreamStore`（TTL 120s、容量上限）；
+连接只是读者，断开不中断生成，`/v1/streams/{id}` + `Last-Event-ID` 续传。

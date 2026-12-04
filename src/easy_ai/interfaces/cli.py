@@ -19,7 +19,6 @@ _OPTIONAL_DEPS = ("numpy", "jieba", "sklearn", "httpx", "fastapi", "uvicorn", "o
 
 # 命令 → 计划阶段（桩命令用）
 _STUBS = {
-    "serve": "P7 接口层",
     "plugin": "P9 生态",
 }
 
@@ -334,6 +333,14 @@ def add_subparsers(subparsers) -> None:
     child = eval_sub.add_parser("report", help="打印报告 Markdown")
     child.add_argument("--path", required=True)
     p_eval.set_defaults(_peasy_handler="eval")
+
+    # serve
+    p_serve = subparsers.add_parser("serve", help="HTTP 服务：OpenAI 兼容接口 + 调试面板")
+    _add_config_option(p_serve)
+    p_serve.add_argument("--host", default=None, help="监听地址（默认取 server.host）")
+    p_serve.add_argument("--port", type=int, default=None, help="端口（默认取 server.port）")
+    p_serve.add_argument("--token", default=None, help="Bearer token（非回环地址必填）")
+    p_serve.set_defaults(_peasy_handler="serve")
 
     # 桩命令
     for name in _STUBS:
@@ -1318,6 +1325,47 @@ def _cmd_eval(args: argparse.Namespace) -> bool:
     raise SystemExit(2)
 
 
+def _cmd_serve(args: argparse.Namespace) -> bool:
+    from ..interfaces.http_api import assert_bind_safe
+    from ..interfaces.server import ApiServer
+    from ..kernel.errors import ConfigError, PeasyError
+
+    config = Config.load(args.config)
+    if not (config.get("server.enabled") or config.get("features.server")):
+        print("服务未启用：把 server.enabled 或 features.server 设为 true 后重试")
+        raise SystemExit(1)
+
+    host = args.host or str(config.get("server.host", "127.0.0.1"))
+    port = int(args.port if args.port is not None else config.get("server.port", 8765))
+    token = args.token if args.token is not None else str(config.get("server.token", "") or "")
+
+    try:
+        assert_bind_safe(host, token)
+    except ConfigError as exc:
+        print(f"[{exc.code}] {exc.message}")
+        raise SystemExit(1)
+
+    try:
+        server = ApiServer(config, token=token)
+    except PeasyError as exc:
+        print(f"[{exc.code}] {exc.message}")
+        raise SystemExit(1)
+
+    routes = server.app.describe()["routes"]
+    print(f"peasy-ai {VERSION} 监听 http://{host}:{port}")
+    print(f"鉴权 {'已启用' if token else '未启用'}；路由 {len(routes)} 条")
+    print("OpenAI 兼容：POST /v1/chat/completions · GET /v1/models · POST /v1/embeddings")
+    if server.web_enabled:
+        print(f"调试面板：http://{host}:{port}/")
+    try:
+        server.serve_forever(host, port)
+    except KeyboardInterrupt:
+        print("已停止")
+    finally:
+        server.close()
+    return True
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -1353,6 +1401,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_trace(args)
     if handler == "eval":
         return _cmd_eval(args)
+    if handler == "serve":
+        return _cmd_serve(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

@@ -379,7 +379,13 @@
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "host": { "type": "string", "default": "127.0.0.1" },
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8765 }
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8765 },
+        "token": { "type": "string", "default": "" },
+        "max_body_bytes": { "type": "integer", "minimum": 1024, "default": 1048576 },
+        "cors": { "type": "string", "default": "" },
+        "web": { "type": "boolean", "default": true },
+        "stream_ttl_s": { "type": "number", "exclusiveMinimum": 0, "default": 120 },
+        "stream_wait_s": { "type": "number", "exclusiveMinimum": 0, "default": 15 }
       }
     },
     "plugins": {

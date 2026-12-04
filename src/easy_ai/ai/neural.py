@@ -180,8 +180,13 @@ class MiniMLP:
             act = "softmax" if i == len(dims) - 2 else "relu"
             self.layers.append(DenseLayer(dims[i], dims[i + 1], activation=act))
 
-    def forward(self, x):
-        """前向传播，返回 (output, caches)"""
+    def forward(self, x, training: bool = False):
+        """前向传播，返回 (output, caches)。
+
+        ``training=True`` 才启用 dropout。历史上这里无条件 dropout，
+        导致同一输入两次推理结果不同（0.565 vs 0.516），
+        使「模型判定可复现」这一契约无法成立。
+        """
         if not _HAS_NUMPY:
             return None, []
         a = x
@@ -201,8 +206,8 @@ class MiniMLP:
             caches.append((a, z))
             a = a_out
 
-            # Dropout（仅训练时）
-            if self.dropout > 0 and i < len(self.layers) - 1:
+            # Dropout 仅训练时生效
+            if training and self.dropout > 0 and i < len(self.layers) - 1:
                 mask = np.random.binomial(1, 1 - self.dropout, a.shape) / (1 - self.dropout)
                 a = a * mask
 
@@ -270,7 +275,7 @@ class MiniMLP:
                 X_batch = X_shuffled[start:end]
                 y_batch = y_shuffled[start:end]
 
-                y_pred, caches = self.forward(X_batch)
+                y_pred, caches = self.forward(X_batch, training=True)
                 self.backward(y_batch, y_pred, caches, lr)
 
                 # 交叉熵损失
@@ -282,14 +287,14 @@ class MiniMLP:
             history["loss"].append(avg_loss)
 
             # 训练准确率
-            y_pred_full, _ = self.forward(X)
+            y_pred_full, _ = self.forward(X, training=True)
             train_acc = np.mean(np.argmax(y_pred_full, axis=1) == np.argmax(y, axis=1))
             history["accuracy"].append(train_acc)
 
             # 验证
             if validation_data:
                 X_val, y_val = validation_data
-                val_pred, _ = self.forward(X_val)
+                val_pred, _ = self.forward(X_val, training=True)
                 val_loss = -np.mean(np.sum(y_val * np.log(np.clip(val_pred, 1e-12, 1.0)), axis=1))
                 val_acc = np.mean(np.argmax(val_pred, axis=1) == np.argmax(y_val, axis=1))
                 history["val_loss"].append(val_loss)

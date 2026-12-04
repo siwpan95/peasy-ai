@@ -93,13 +93,13 @@ peasy-ai config validate
 | BM25 top-5（10k chunk） | — | 18.7 ms p95 | ≤50 ms |
 | 工具调用开销（本地工具） | — | <1 ms | ≤5 ms |
 | MCP 一次往返（本地 stdio） | — | 约 0.2 s 启动 + 单次往返毫秒级 | — |
-| 测试 | 127 | 328 | 只增不减 |
+| 测试 | 127 | 350 | 只增不减 |
 
 ## 7. 下一步
 
 - P6：输入/输出护栏、策略 DSL、评测与 trace；
 - P7：HTTP 服务与 OpenAI 兼容接口；
-- P8：领域包（quality）。
+- P8 剩余：`packs/quality` 收口、`ai/*` 仅留别名（契约与 facade 已在 1.8.0 落地）。
 
 阶段门与验收见 `PLAN.md` §16。
 
@@ -134,3 +134,16 @@ resume(thread_id)
 
 代价：至多一次意味着极端情况下可能少做一次副作用；要恰好一次，需要副作用方
 支持以 `node#step` 为幂等键去重。这个边界写在 `orchestration/checkpoint.py` 里。
+
+## 10. 质量契约（跨仓边界）
+
+```
+调用方（ai-dacao / CLI / 未来 HTTP）
+  ├─ 进程内：easy_ai.quality.QualityService      ← 热路径，无 IPC
+  └─ 跨进程：open_client(transport="stdio")      ← JSON-RPC 2.0，一行一条
+                    ↓ 同一套方法表 peasy.quality.v1
+             classify / route / review / select / train / manifest
+```
+
+三条不变量：结果可复现（跨进程逐字段相等）、响应结构受 `validate_response` 约束、
+异常类型在两种 transport 下一致。详见 `docs/CONTRACT-quality.md`。

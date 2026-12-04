@@ -7,7 +7,7 @@
 > **维护策略**：① 核心推进——持续投入、不允许冻结；随所属收敛点 / 流水线长期演进。
 > 投资组合统一分级索引（多机可查）：[组合分级决策索引 · allin 事实源](https://gitee.com/siwpan/allin/blob/master/docs/事实源/组合分级决策索引.md)。
 
-## 2.0 框架（P0 – P5 已落地）
+## 2.0 框架（P0 – P5 + 质量契约已落地）
 
 正在按 [PLAN.md](PLAN.md) 从「对话核心」升级为「本地优先的 AI 运行时」：
 12 层内核 + 能力插件 + 领域包，新能力默认关闭，旧 API 全部保留。
@@ -19,10 +19,10 @@
 | 记忆层 | 工作 / 会话 / 情景 / 语义 / 程序 / 画像；JSON / SQLite 后端；巩固、导出、删除、旧数据迁移 |
 | 知识层 | 目录/文件摄取、标题切块、BM25、SQLite FTS5、RRF 混合、引用；增量构建 |
 | 行动层 | 5 个内置工具（时间/数学/骰子/只读文件/HTTP GET）；风险分级权限、路径沙箱、参数绑定审批令牌（防重放）、审计；MCP 客户端与服务端（2026-07-28 无状态 + 握手兼容） |
-| 编排层 | 状态图 + 检查点 + 副作用台账（崩溃续跑不重复副作用）；`agent.json` 声明式 Agent；
-Supervisor 多智能体；A2A 卡片发现与服务端 |
+| 编排层 | 状态图 + 检查点 + 副作用台账（崩溃续跑不重复副作用）；`agent.json` 声明式 Agent；Supervisor 多智能体；A2A 卡片发现与服务端 |
+| 质量契约 | `peasy.quality.v1` 六个方法；进程内 facade + stdio 桥接，结果逐字段一致；manifest 与 tokenizer spec 不传对象；`schema/quality.contract.json` 与代码同源 |
 | 配置 v2 | `schema/config.schema.json`；v1 自动迁移；`PEASY__A__B` 环境变量覆盖 |
-| CLI | `doctor` / `init` / `config` / `model`（list/probe/chat）/ `memory`（list/search/stats/consolidate/export/forget/import-legacy）/ `index`（build/search/context/stats/drop）/ `tool`（list/schema/call/approve）/ `mcp`（list/connect/serve）/ `run` / `agent`（list/show/run）/ `runs`（list/show/resume/replay）可用；`serve`/`eval`/`trace`/`plugin`/`quality` 仍为桩 |
+| CLI | `doctor` / `init` / `config` / `model`（list/probe/chat）/ `memory`（list/search/stats/consolidate/export/forget/import-legacy）/ `index`（build/search/context/stats/drop）/ `tool`（list/schema/call/approve）/ `mcp`（list/connect/serve）/ `run` / `agent`（list/show/run）/ `runs`（list/show/resume/replay）/ `quality`（contract/manifest/classify/route/review/select/train/serve）可用；`serve`/`eval`/`trace`/`plugin` 仍为桩 |
 | 导入预算 | `import easy_ai` 191ms → 约 6ms（包根惰性加载） |
 
 ```bash
@@ -36,6 +36,8 @@ peasy-ai tool call math_eval --args '{"expression":"2**10"}'
 peasy-ai run --workflow examples/workflows/demo.json --input n=6
 peasy-ai agent run calc --task "算一下 6*7"
 peasy-ai runs list
+peasy-ai quality contract
+peasy-ai quality train --dataset data/train.jsonl --epochs 40
 ```
 
 > 工具、MCP、编排默认关闭：在配置里把 `tools.enabled` / `mcp.enabled` / `features.graph` 设为 `true` 才可用；

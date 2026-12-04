@@ -133,6 +133,13 @@ DEFAULTS: Dict[str, Any] = {
     },
     "agents": {"dir": "agents", "max_steps": 8},
     "a2a": {"enabled": False, "timeout_s": 20, "allow_private_hosts": False},
+    "quality": {
+        "model_dir": ".peasy/models/quality",
+        "accept_threshold": 0.75,
+        "escalate_threshold": 0.55,
+        "tokenizer": {"kind": "char"},
+        "bridge": {"timeout_s": 30},
+    },
     "guardrails": {
         "input": {"max_chars": 8000, "injection": "rules"},
         "output": {"pii": False, "citation_required": False},
@@ -440,6 +447,16 @@ class Config:
         agent_steps = self.get("agents.max_steps")
         if not isinstance(agent_steps, int) or agent_steps < 1:
             result.errors.append("agents.max_steps 必须是 >=1 的整数")
+        accept = self.get("quality.accept_threshold")
+        escalate = self.get("quality.escalate_threshold")
+        for key, value in (("quality.accept_threshold", accept), ("quality.escalate_threshold", escalate)):
+            if not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                result.errors.append(f"{key} 必须在 0..1 之间")
+        if isinstance(accept, (int, float)) and isinstance(escalate, (int, float)) and accept <= escalate:
+            result.errors.append("quality.accept_threshold 必须大于 escalate_threshold")
+        if not isinstance(self.get("quality.tokenizer"), dict):
+            result.errors.append("quality.tokenizer 必须是对象")
+
         protocol = self.get("mcp.protocol_version")
         if protocol not in ("2026-07-28", "2025-06-18", "2025-03-26"):
             result.errors.append("mcp.protocol_version 取值非法")

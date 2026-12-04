@@ -273,6 +273,32 @@
         "allow_private_hosts": { "type": "boolean", "default": false }
       }
     },
+    "quality": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "model_dir": { "type": "string", "default": ".peasy/models/quality" },
+        "accept_threshold": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.75 },
+        "escalate_threshold": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.55 },
+        "tokenizer": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "kind": { "type": "string", "enum": ["char", "file", "hf", "custom"], "default": "char" },
+            "name": { "type": "string" },
+            "path": { "type": "string" },
+            "sha256": { "type": "string" }
+          }
+        },
+        "bridge": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_s": { "type": "number", "exclusiveMinimum": 0, "default": 30 }
+          }
+        }
+      }
+    },
     "guardrails": {
       "type": "object",
       "additionalProperties": true,

@@ -1,0 +1,106 @@
+{
+  "contract": "peasy.quality.v1",
+  "manifest_schema": "peasy.quality.manifest/v1",
+  "tokenizer_schema": "peasy.quality.tokenizer/v1",
+  "compatibility": "v1 只允许新增可选参数与响应字段；破坏性变更升 v2",
+  "methods": [
+    {
+      "method": "classify",
+      "params": [
+        "text"
+      ],
+      "optional": [
+        "model"
+      ],
+      "result": [
+        "label",
+        "confidence",
+        "model_version"
+      ],
+      "summary": "单句质量分类（热路径；无模型时报 QUALITY_NO_MODEL）"
+    },
+    {
+      "method": "manifest",
+      "params": [],
+      "optional": [],
+      "result": [
+        "model_version",
+        "label_mode",
+        "labels",
+        "dataset_sha256",
+        "tokenizer",
+        "metrics"
+      ],
+      "summary": "当前模型清单（只读事实，不含模型对象）"
+    },
+    {
+      "method": "review",
+      "params": [],
+      "optional": [
+        "rows",
+        "path",
+        "per_item"
+      ],
+      "result": [
+        "samples",
+        "counts"
+      ],
+      "summary": "批量评审；rows 与 path 二选一，按标签与决策计数",
+      "exactly_one_of": [
+        [
+          "rows",
+          "path"
+        ]
+      ]
+    },
+    {
+      "method": "route",
+      "params": [
+        "text"
+      ],
+      "optional": [
+        "accept",
+        "escalate"
+      ],
+      "result": [
+        "action",
+        "label",
+        "confidence",
+        "backend"
+      ],
+      "summary": "规则 + 模型的路由决策：fast_accept / review / escalate / reject"
+    },
+    {
+      "method": "select",
+      "params": [
+        "archive",
+        "out"
+      ],
+      "optional": [
+        "min_confidence"
+      ],
+      "result": [
+        "selected",
+        "counts",
+        "path"
+      ],
+      "summary": "批量选样：规则拒绝 + 模型打分 + top 10% 提级，写 selected.jsonl"
+    },
+    {
+      "method": "train",
+      "params": [
+        "dataset_ref"
+      ],
+      "optional": [
+        "config"
+      ],
+      "result": [
+        "version",
+        "metrics",
+        "manifest",
+        "promoted"
+      ],
+      "summary": "训练候选模型并按验证集择优；测试集劣于基线时不晋升"
+    }
+  ]
+}

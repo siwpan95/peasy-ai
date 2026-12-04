@@ -11,7 +11,39 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
-## [1.7.1] - 2026-12-04
+## [1.8.0] - 2026-12-04（质量契约 `peasy.quality.v1`）
+
+### Added
+
+- **契约层**：`easy_ai.quality` 六个方法（classify / route / review / select / train / manifest），
+  `schema/quality.contract.json` 与代码同源，测试守着不漂移
+- **进程内 facade**：`QualityService`，热路径；模型只加载一次；无模型时
+  `classify` 抛 `QUALITY_NO_MODEL`，`route` 降级为 `escalate`，`review`/`select` 返回 `skipped`
+- **stdio 桥接**：`open_client(transport="stdio")` + `peasy-ai quality serve`（JSON-RPC 2.0，一行一条）；
+  客户端把 `error.data.code` 还原成同一异常类型，业务代码换 transport 不改
+- **manifest**：`peasy.quality.manifest/v1`（版本/标签/数据集哈希/tokenizer spec/指标），
+  不携带模型对象；模型仍由 peasy 侧加载
+- **tokenizer spec**：`char` / `file`（逐行词表 + sha256 校验）/ `hf`、`custom`（需插件，缺失时报错）
+- **CLI**：`quality contract|manifest|classify|route|review|select|train|serve`
+- **配置**：`quality.{model_dir,accept_threshold,escalate_threshold,tokenizer,bridge.timeout_s}`
+
+### Fixed
+
+- `ai/neural.py`：`forward()` 之前**无条件**启用 dropout(0.1)，同一输入两次推理置信度不同
+  （0.565 vs 0.516）。改为只有 `training=True` 才 dropout，训练路径显式传参。
+  这是「跨进程结果必须一致」这条契约不变量逼出来的缺陷
+
+### Docs
+
+- `docs/CONTRACT-quality.md`：方法表、两条入口、三条不变量、ai-dacao 迁移前后对照
+- `docs/adr/0001-ai-dacao-integration.md`：状态改为已采纳，补落地记录
+
+### Tests
+
+- 350 passed（新增 23 项：契约 / tokenizer / manifest / facade / 训练 / 桥接 / CLI），
+  含真实 stdio 子进程与进程内结果逐字段比对
+
+
 
 ### Fixed
 

@@ -22,7 +22,6 @@ _STUBS = {
     "eval": "P6 安全与评测",
     "trace": "P6 可观测",
     "plugin": "P9 生态",
-    "quality": "P8 领域包",
 }
 
 
@@ -246,6 +245,45 @@ def add_subparsers(subparsers) -> None:
     _add_config_option(child)
     child.add_argument("thread_id")
     p_runs.set_defaults(_peasy_handler="runs")
+
+    # quality
+    p_quality = subparsers.add_parser("quality", help="质量服务：契约 / 清单 / 分类 / 路由 / 评审 / 选样 / 训练 / 桥接")
+    quality_sub = p_quality.add_subparsers(dest="quality_cmd")
+    for name, help_text in (
+        ("contract", "打印 peasy.quality.v1 契约"),
+        ("manifest", "打印当前模型清单"),
+        ("classify", "单句分类（热路径）"),
+        ("route", "路由决策：fast_accept / review / escalate / reject"),
+        ("review", "批量评审"),
+        ("select", "批量选样并写 selected.jsonl"),
+        ("train", "训练候选模型并按验证集择优"),
+        ("serve", "以 stdio JSON-RPC 桥接暴露同一套方法"),
+    ):
+        child = quality_sub.add_parser(name, help=help_text)
+        _add_config_option(child)
+        if name in ("classify", "route"):
+            child.add_argument("--text", default=None, help="待判定文本；省略则读 stdin")
+        if name == "classify":
+            child.add_argument("--model", default=None, help="期望的模型版本（v1 仅服务当前版本）")
+        if name == "route":
+            child.add_argument("--accept", type=float, default=None)
+            child.add_argument("--escalate", type=float, default=None)
+        if name == "review":
+            child.add_argument("--path", required=True, help="jsonl 文件或目录")
+            child.add_argument("--per-item", action="store_true", help="返回逐条结果")
+        if name == "select":
+            child.add_argument("--archive", required=True, help="输入目录（*.jsonl）")
+            child.add_argument("--out", required=True, help="输出目录")
+            child.add_argument("--min-confidence", type=float, default=0.6)
+        if name == "train":
+            child.add_argument("--dataset", required=True, help="jsonl 数据集（text/label[/split]）")
+            child.add_argument("--epochs", type=int, default=40)
+            child.add_argument("--modes", default="char,hybrid", help="逗号分隔的特征模式")
+        if name in ("manifest", "classify", "route", "review", "select", "train"):
+            child.add_argument("--json", action="store_true", help="输出 JSON")
+        if name == "serve":
+            child.add_argument("--max-requests", type=int, default=0, help="处理 N 条后退出（0=不限）")
+    p_quality.set_defaults(_peasy_handler="quality")
 
     # 桩命令
     for name in _STUBS:
@@ -982,6 +1020,72 @@ def _cmd_runs(args: argparse.Namespace) -> bool:
     raise SystemExit(2)
 
 
+def _cmd_quality(args: argparse.Namespace) -> bool:
+    from ..kernel.errors import PeasyError
+    from ..quality import BridgeServer, QualityService, contract_dict
+
+    if not getattr(args, "quality_cmd", None):
+        print("用法：peasy-ai quality {contract|manifest|classify|route|review|select|train|serve}")
+        raise SystemExit(2)
+
+    config = Config.load(args.config)
+    service = QualityService.from_config(config)
+
+    def emit(payload, as_json: bool = True) -> None:
+        # 结构化结果一律走 JSON：dict 的 repr 不是稳定格式，脚本消费会出错
+        if as_json or isinstance(payload, (dict, list)):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(payload)
+
+    try:
+        if args.quality_cmd == "contract":
+            emit(contract_dict())
+            return True
+
+        if args.quality_cmd == "manifest":
+            emit(service.manifest(), args.json)
+            return True
+
+        if args.quality_cmd in ("classify", "route"):
+            text = args.text if args.text is not None else sys.stdin.read()
+            if args.quality_cmd == "classify":
+                emit(service.classify(text, model=args.model), args.json)
+            else:
+                emit(service.route(text, accept=args.accept, escalate=args.escalate), args.json)
+            return True
+
+        if args.quality_cmd == "review":
+            emit(service.review(path=args.path, per_item=args.per_item), args.json)
+            return True
+
+        if args.quality_cmd == "select":
+            emit(
+                service.select(args.archive, args.out, min_confidence=args.min_confidence),
+                args.json,
+            )
+            return True
+
+        if args.quality_cmd == "train":
+            modes = [item.strip() for item in str(args.modes).split(",") if item.strip()]
+            emit(
+                service.train(args.dataset, {"epochs": args.epochs, "modes": modes}),
+                args.json,
+            )
+            return True
+
+        if args.quality_cmd == "serve":
+            handled = BridgeServer(service).serve_stdio(max_requests=args.max_requests)
+            print(f"已处理 {handled} 条请求", file=sys.stderr)
+            return True
+    except PeasyError as exc:
+        print(f"[{exc.code}] {exc.message}")
+        raise SystemExit(1)
+
+    print(f"未知子命令：{args.quality_cmd}")
+    raise SystemExit(2)
+
+
 def dispatch(args: argparse.Namespace) -> bool:
     """处理框架命令；返回 True 表示已处理。"""
     handler = getattr(args, "_peasy_handler", None)
@@ -1009,6 +1113,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_agent(args)
     if handler == "runs":
         return _cmd_runs(args)
+    if handler == "quality":
+        return _cmd_quality(args)
     if handler == "stub":
         print(
             f"[{args._peasy_phase}] 命令 {args._peasy_name} 的骨架已注册，"

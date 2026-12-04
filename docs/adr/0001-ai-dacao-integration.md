@@ -1,6 +1,6 @@
 # ADR 0001：ai-dacao 与 peasy-ai 的集成方式
 
-- **状态**：建议采纳（待确认）
+- **状态**：已采纳（2026-12-04）；阶段 2「facade + 契约」已落地（1.8.0）
 - **日期**：2026-12-04
 - **决策者**：siwpan
 - **相关**：`PLAN.md` §3 / §15、`ai-dacao/pyproject.toml`、
@@ -122,7 +122,25 @@ ai-dacao 在 P8 前继续可用，但新代码只允许 import `easy_ai.quality`
 | 版本范围引入不兼容 | 契约版本 `v1` 独立于包版本；破坏性变更升 `v2` |
 | ai-dacao 停留在 1.1.0 错过修复 | 季度复查；安全修复走 backport 或强制升级 |
 
-## 9. 结论
+## 9. 落地记录（2026-12-04，1.8.0）
+
+| 项 | 落地 |
+|---|---|
+| 契约 | `peasy.quality.v1`，六个方法；`schema/quality.contract.json` 与代码同源（测试守着） |
+| 进程内 | `easy_ai.quality.QualityService`，热路径，模型只加载一次 |
+| 桥接 | `easy_ai.quality.open_client(transport="stdio")`；`peasy-ai quality serve` |
+| manifest | `peasy.quality.manifest/v1`；不再传模型对象或 tokenizer 实例 |
+| tokenizer | spec（`char` / `file` / `hf` / `custom`），`file` 校验 sha256 |
+| CLI | `quality`：contract / manifest / classify / route / review / select / train / serve |
+| 一致性 | 跨进程与进程内的 classify 结果逐字段相等（含 confidence），有测试守着 |
+
+**顺带修掉的真实缺陷**：`ai/neural.py` 的 `forward()` 早期无条件启用 dropout(0.1)，
+同一输入两次推理得到不同置信度（0.565 / 0.516）。已改为只在 `training=True` 时 dropout。
+这条缺陷正是「确定性」不变量逼出来的——没有它，桥接与进程内永远对不上。
+
+下一步（未做）：ai-dacao 侧改 import 与版本范围，属另一仓改动；本仓只提供契约与实现。
+
+## 10. 结论
 
 - **短期**：继续锁 `1.1.0` 是安全的，但必须补 contract smoke，不能再扩大私有 import。
 - **中期**：把 ai-dacao 的依赖改为 `peasy-ai>=1.4,<2` + `easy_ai.quality` facade。

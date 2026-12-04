@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "peasy.quality.manifest/v1",
+  "type": "object",
+  "required": ["schema", "model_version", "label_mode", "labels", "tokenizer"],
+  "properties": {
+    "schema": { "const": "peasy.quality.manifest/v1" },
+    "model_version": { "type": "string" },
+    "label_mode": { "type": "string" },
+    "labels": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "dataset_sha256": { "type": "string" },
+    "metrics": { "type": "object" },
+    "tokenizer": {
+      "type": "object",
+      "required": ["schema", "kind"],
+      "properties": {
+        "schema": { "const": "peasy.quality.tokenizer/v1" },
+        "kind": { "enum": ["char", "file", "hf", "custom"] },
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "sha256": { "type": "string" }
+      }
+    },
+    "created_at": { "type": "string" },
+    "model_sha256": { "type": "string" },
+    "parent": { "type": "string" }
+  }
+}

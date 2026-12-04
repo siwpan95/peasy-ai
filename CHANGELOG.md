@@ -40,7 +40,7 @@
 
 ### Tests
 
-- 350 passed（新增 23 项：契约 / tokenizer / manifest / facade / 训练 / 桥接 / CLI），
+- 350 passed（新增 22 项：契约 / tokenizer / manifest / facade / 训练 / 桥接 / CLI），
   含真实 stdio 子进程与进程内结果逐字段比对
 
 

@@ -32,7 +32,8 @@ class TestCliSurface(unittest.TestCase):
             handled = dispatch(args)
         self.assertTrue(handled)
         report = json.loads(buffer.getvalue())
-        self.assertEqual(report["version"], "1.12.0")
+        from easy_ai._version import VERSION as _V
+        self.assertEqual(report["version"], _V)
         self.assertIn("capabilities", report)
 
     def test_config_validate(self):

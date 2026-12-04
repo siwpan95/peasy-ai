@@ -135,7 +135,8 @@ class TestRuntime(unittest.TestCase):
         runtime.start()
         self.assertTrue(runtime.started)
         info = runtime.info()
-        self.assertEqual(info["version"], "1.12.0")
+        from easy_ai._version import VERSION as _V
+        self.assertEqual(info["version"], _V)
         self.assertIn("models", info["context"]["registries"])
         runtime.stop()
         self.assertFalse(runtime.started)

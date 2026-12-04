@@ -29,7 +29,7 @@ class TestApiSnapshot(unittest.TestCase):
         self.assertEqual(ai.respond("测试问题"), "测试答案")
 
     def test_version_aligned(self):
-        self.assertEqual(easy_ai.__version__, "1.12.0")
+        self.assertEqual(easy_ai.__version__, easy_ai._version.VERSION)
         self.assertEqual(easy_ai.__api_version__, "2.0")
         ok, message = check_pyproject()
         self.assertTrue(ok, message)

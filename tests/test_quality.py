@@ -230,7 +230,30 @@ class ServiceTests(unittest.TestCase):
 
         second = self.service.train(str(dataset), {"epochs": 2, "modes": ["char"]})
         self.assertFalse(second["promoted"])
-        self.assertEqual(second["version"], version)
+        # 不晋升时仍然落了候选：version 是产物版本，active_version 才是现役
+        self.assertNotEqual(second["version"], version)
+        self.assertEqual(second["active_version"], version)
+
+    @unittest.skipUnless(HAS_NUMPY, "训练需要 numpy")
+    def test_promote_never_keeps_current_and_promote_switches_it(self):
+        """promote=never：候选落 versions/，current 不动；promote(version) 才切换。"""
+        from easy_ai.packs.quality.model_store import load_meta, promote
+
+        dataset = _write_dataset(self.root / "train.jsonl")
+        # 先训一次建立现役，否则 load_meta 为 None
+        first = self.service.train(str(dataset), {"epochs": 2, "modes": ["char"]})
+        before = first["version"]
+
+        result = self.service.train(
+            str(dataset), {"epochs": 3, "modes": ["char"], "promote": "never"})
+        self.assertFalse(result["promoted"])
+        self.assertEqual(result["active_version"], before)
+        self.assertNotEqual(result["version"], before)
+        self.assertEqual(load_meta(self.root / "models")["version"], before)
+
+        switched = promote(self.root / "models", result["version"])
+        self.assertEqual(switched["version"], result["version"])
+        self.assertEqual(load_meta(self.root / "models")["version"], result["version"])
 
     def test_review_missing_path_is_loud(self):
         with self.assertRaises(QualityError):

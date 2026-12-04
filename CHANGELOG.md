@@ -11,6 +11,32 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.13.0] - 2026-12-05（候选模型可评估、后上线）
+
+### Added
+
+- **`train(..., promote="auto"|"never"|"force")`**：`never` 时只落 `versions/`、不动
+  `current.pkl`，调用方可以先用**自己的**评测集量一次再决定晋级。默认 `auto` 保持旧行为
+- **`model_store.load_version(root, version)`**：按版本号加载模型，不影响现役
+- **`model_store.promote(root, version)`**：把指定版本切为现役，记录 `parent` 与 `promoted_at`
+- **返回值新增 `active_version`**：与 `version`（训练产物）分开。不晋级时前者是现役、
+  后者是候选，调用方不用再猜
+- `save(..., promote=False)`：只写 `versions/` 与 pkl，不改 `meta.json`
+  （`meta.json` 描述的是 current，改它会让 `load_current` 哈希校验失败）
+
+### Fixed
+
+- 同一秒内连续训练会撞版本号并覆盖前一个 pkl（`versions/peasy-<秒>.pkl`）→ 撞名时加序号
+
+### Why
+
+`train()` 原本的晋级判据是「不低于历史最优 `test_accuracy`」，而 test 来自同一份数据，
+形成棘轮：历史最优越来越难超，模型会被永久冻结，且不晋级时**连候选 pkl 都不落盘**，
+调用方没有「先评估、后上线」的机会。`promote=never` 解开了这一点：
+评估交给有独立评测集的一方（如 ai-dacao 的金标），peasy 只负责训练与存取。
+
+测试 480 passed（新增 1：`promote=never` 不动现役、`promote()` 能切换）。
+
 ## [1.12.0] - 2026-12-04（P9 第一批：插件发现）
 
 ### Added

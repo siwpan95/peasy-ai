@@ -325,23 +325,37 @@ class QualityService:
         from ..ai.model_store import load_meta, save
 
         baseline = load_meta(self.model_dir) or {}
+        # promote 策略：
+        #   auto（默认）—— 与历史最优 test 比，不降才晋级（旧行为）
+        #   never      —— 只落 versions/，不动 current；调用方评估后再 promote(version)
+        #   force      —— 无条件晋级
+        # 为什么要 never：历史最优是同一份数据上的棘轮，会永久冻结模型；
+        # 调用方往往有更可信的外部评测集（如 ai-dacao 的金标），该由它决定。
+        policy = str(cfg.get("promote", "auto")).lower()
         promoted = True
         baseline_test = baseline.get("test_accuracy")
-        if (
+        if policy == "never":
+            promoted = False
+        elif policy == "force":
+            promoted = True
+        elif (
             baseline.get("label_mode") == "quality"
             and isinstance(baseline_test, (int, float))
             and test_accuracy < float(baseline_test)
         ):
             promoted = False
 
-        if promoted:
+        # 总是落盘：promote=False 时 save 只写 versions/，不动 current.pkl。
+        # meta.json 描述 current，候选不能改它，否则 current 的 sha256 对不上。
+        if True:  # noqa: SIM103 - 保留块结构，避免大范围重排缩进
             # tokenizer 对象不进 pickle：跨进程必须靠 spec 复现
             if hasattr(best[2], "_tokenizer"):
                 best[2]._tokenizer = None
             meta = save(
                 best[2],
                 self.model_dir,
-                {
+                promote=promoted,
+                meta={
                     "mode": best[0],
                     "accuracy": best[1],
                     "test_accuracy": test_accuracy,
@@ -357,9 +371,11 @@ class QualityService:
                     "parent": baseline.get("version"),
                 },
             )
-            self._classifier = best[2]
-            self._meta = dict(meta)
-            self._loaded = True
+            # 只在不晋级时才换内存里的现役；候选留在 versions/ 等调用方评估
+            if promoted:
+                self._classifier = best[2]
+                self._meta = dict(meta)
+                self._loaded = True
             manifest = ModelManifest.from_meta(meta, labels=labels,
                                                tokenizer=self.tokenizer_spec.to_dict())
             manifest.save(self.model_dir / "manifest.json")
@@ -371,7 +387,13 @@ class QualityService:
                                                tokenizer=self.tokenizer_spec.to_dict())
 
         return {
+            # version 是**训练产物**的版本（promote=never 时它与现役不同）；
+            # active_version 是当前现役。两个都要给：调用方按前者做评估，
+            # 按后者判断「这次训练有没有真的改变线上」。
             "version": str(meta.get("version") or ""),
+            "active_version": str(
+                (meta.get("version") if promoted else baseline.get("version")) or ""
+            ),
             "metrics": {
                 "val_accuracy": best[1],
                 "test_accuracy": test_accuracy,

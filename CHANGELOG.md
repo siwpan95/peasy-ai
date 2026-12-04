@@ -11,6 +11,23 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.14.1] - 2026-12-05（added_tokens 纳入 HF 词表）
+
+### 修复
+
+- `HFTokenizer.load` 把 `added_tokens` 一并纳入 tokens 表：`<|endoftext|>` = 151643
+  不在 `model.vocab`（0..151642）里，此前 `decode(ids)` 一旦遇到它就 `IndexError`。
+- `decode` 跳过特殊 token（`<|...|>`）与越界 id：它们参与训练但不出现在文本里。
+
+### 影响
+
+不加这条，训练完在收尾采样时崩 —— 实测跑满 10 分钟、checkpoint 已存，
+但采样那一步 `IndexError: list index out of range`，等于结果拿不出来。
+「贵的那一步和便宜的那一步要分开」这条也写进了调用方的注释：
+采样现在是独立脚本（`tools/sample_lm.py`），不再挂在训练尾部。
+
+测试 483 passed（新增 1 条覆盖 added_tokens 与越界 id 的 decode）。
+
 ## [1.14.0] - 2026-12-05（tokenizer 支持 HuggingFace 格式）
 
 ### 新增

@@ -144,6 +144,29 @@ class TokenizerTests(unittest.TestCase):
         # 同一文本两次编码必须一致（lru_cache 不能引入跨调用差异）
         self.assertEqual(tokenizer("aab"), tokenizer("aab"))
 
+    def test_hf_decodes_added_tokens(self):
+        """added_tokens（<|endoftext|> 等）不在 model.vocab 里，但 decode 必须认识它。
+
+        不加的话：训练跑完 10 分钟、采样到 eos 再还原时 IndexError，
+        或者把 <|endoftext|> 当正文拼进输出。
+        """
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        target = Path(tmp.name) / "tokenizer.json"
+        target.write_text(json.dumps({
+            "model": {"type": "BPE", "vocab": {"a": 0, "b": 1}, "merges": []},
+            "added_tokens": [
+                {"id": 2, "content": "<|endoftext|>", "special": True},
+            ],
+        }), encoding="utf-8")
+
+        tokenizer = load_tokenizer(TokenizerSpec(kind="hf", path=str(target)))
+        self.assertEqual(sorted(tokenizer.specials), [2])
+        # eos 不参与文本还原
+        self.assertEqual(tokenizer.decode([0, 1, 2]), "ab")
+        # 越界 id 不抛错（采样时可能出现）
+        self.assertEqual(tokenizer.decode([999, 2]), "")
+
     def test_hf_rejects_non_hf_json(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

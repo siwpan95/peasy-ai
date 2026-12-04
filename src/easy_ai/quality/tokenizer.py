@@ -167,6 +167,7 @@ class HFTokenizer:
 
     def __init__(self, tokens: List[str], ranks: List[int], vocab: Dict[str, int]) -> None:
         self.tokens = tokens
+        self.specials: set = set()
         self.vocab = vocab
         self.rank = {token: ranks[index] for index, token in enumerate(tokens)}
         self.b2u = _bytes_to_unicode()
@@ -190,11 +191,22 @@ class HFTokenizer:
             )
         merges = (model or {}).get("merges") or []
 
-        size = max(vocab.values()) + 1
+        # added_tokens（如 <|endoftext|> = 151643）不在 model.vocab 里，
+        # 但 decode 需要它：只按 vocab 建表的话，采样到 eos 再还原会 IndexError
+        # （实测在训练 10 分钟后的收尾采样步骤崩掉，血本无归）。
+        added = raw.get("added_tokens") or []
+        size = max([max(vocab.values())] + [int(a.get("id", -1)) for a in added]) + 1
         tokens = [""] * size
         for token, index in vocab.items():
             if 0 <= index < size:
                 tokens[index] = token
+        specials = []
+        for item in added:
+            index = int(item.get("id", -1))
+            if 0 <= index < size:
+                tokens[index] = str(item.get("content") or "")
+                if tokens[index].startswith("<|"):
+                    specials.append(index)
         # rank 的语义：越小越先合并。有 merges 就用它的下标；
         # 缺失的 token 排在最后（1 << 60 在编码时代表「永不合并」）。
         ranks = [-len(token) for token in tokens]
@@ -203,7 +215,9 @@ class HFTokenizer:
             index = vocab.get(key)
             if index is not None:
                 ranks[index] = order
-        return cls(tokens, ranks, vocab)
+        instance = cls(tokens, ranks, vocab)
+        instance.specials = set(specials)
+        return instance
 
     @lru_cache(maxsize=50000)
     def _encode_piece(self, piece: str) -> tuple:
@@ -245,7 +259,12 @@ class HFTokenizer:
 
     def decode(self, ids) -> str:
         lookup = {value: key for key, value in self.b2u.items()}
-        joined = "".join(self.tokens[i] for i in ids if 0 <= i < len(self.tokens))
+        # 特殊 token（<|endoftext|> 之类）不是字节序列，拼接时跳过，否则 bytes 解码会丢内容
+        joined = "".join(
+            self.tokens[i] for i in ids
+            if 0 <= i < len(self.tokens) and i not in self.specials
+            and self.tokens[i] and all(c in lookup for c in self.tokens[i]))
+
         raw = [lookup[char] for char in joined if char in lookup]
         return bytes(raw).decode("utf-8", "ignore")
 

@@ -32,7 +32,7 @@ class TestCliSurface(unittest.TestCase):
             handled = dispatch(args)
         self.assertTrue(handled)
         report = json.loads(buffer.getvalue())
-        self.assertEqual(report["version"], "1.7.0")
+        self.assertEqual(report["version"], "1.7.1")
         self.assertIn("capabilities", report)
 
     def test_config_validate(self):

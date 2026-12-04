@@ -11,6 +11,14 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.7.1] - 2026-12-04
+
+### Fixed
+
+- `run` / `agent run` / `runs resume` 遇到 `PeasyError` 时输出 `[CODE] 消息` 并退出 1，
+  不再把 Python 栈抛给用户（`features.graph=false` 时最明显）
+- README 补齐编排开关说明：`features.graph` 与 `tools.enabled` / `mcp.enabled` 同为默认关闭
+
 ## [1.7.0] - 2026-12-04（P5：编排层）
 
 ### Added

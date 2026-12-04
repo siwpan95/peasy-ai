@@ -55,7 +55,7 @@ class AICore:
     不包含任何领域知识，所有行为通过配置文件定义。
     """
 
-    VERSION = "1.7.0"
+    VERSION = "1.7.1"
 
     def __init__(
         self,

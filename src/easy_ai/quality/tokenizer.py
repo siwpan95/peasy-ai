@@ -56,6 +56,7 @@ class TokenizerSpec:
     path: str = ""
     sha256: str = ""
     schema: str = TOKENIZER_SCHEMA
+    vocab_size: Optional[int] = None
     extra: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -66,6 +67,8 @@ class TokenizerSpec:
             payload["path"] = self.path
         if self.sha256:
             payload["sha256"] = self.sha256
+        if self.vocab_size is not None:
+            payload["vocab_size"] = int(self.vocab_size)
         payload.update(self.extra)
         return payload
 
@@ -73,17 +76,43 @@ class TokenizerSpec:
     def from_dict(cls, data: Mapping[str, Any]) -> "TokenizerSpec":
         if not isinstance(data, Mapping):
             raise TokenizerError("tokenizer spec 必须是对象")
-        known = {"schema", "kind", "name", "path", "sha256"}
+        known = {"schema", "kind", "name", "path", "sha256", "vocab_size"}
+        raw_size = data.get("vocab_size")
+        vocab_size: Optional[int]
+        if raw_size is None or raw_size == "":
+            vocab_size = None
+        else:
+            try:
+                vocab_size = int(raw_size)
+            except (TypeError, ValueError) as exc:
+                raise TokenizerError("vocab_size 必须是正整数或省略") from exc
+            if vocab_size <= 0:
+                raise TokenizerError("vocab_size 必须是正整数或省略")
         spec = cls(
             kind=str(data.get("kind") or "char"),
             name=str(data.get("name") or ""),
             path=str(data.get("path") or ""),
             sha256=str(data.get("sha256") or ""),
             schema=str(data.get("schema") or TOKENIZER_SCHEMA),
+            vocab_size=vocab_size,
             extra={key: value for key, value in data.items() if key not in known},
         )
         spec.validate()
         return spec
+
+    def assert_compatible(self, other: "TokenizerSpec") -> None:
+        """加载模型前的词表版本断言：两边都给了 vocab_size 时必须相等。
+
+        char 口径无法预知词表大小（Unicode 码位随语料变化），故 None 视为
+        「未声明、不校验」，不误报；file/hf/custom 若声明则强校验。
+        """
+        if self.vocab_size is None or other.vocab_size is None:
+            return
+        if int(self.vocab_size) != int(other.vocab_size):
+            raise TokenizerError(
+                f"词表版本不匹配：当前 {self.vocab_size}，模型要求 {other.vocab_size}；"
+                "词表一改旧权重必须作废"
+            )
 
     def validate(self) -> List[str]:
         errors: List[str] = []

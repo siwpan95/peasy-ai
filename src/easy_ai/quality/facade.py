@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from ..kernel.errors import FeatureDisabled
 from .contract import NoModelError, QualityError
 from .manifest import ModelManifest, utc_stamp
-from .tokenizer import TokenizerSpec, load_tokenizer, sha256_file
+from .tokenizer import TokenizerSpec, TokenizerError, load_tokenizer, sha256_file
 
 _log = logging.getLogger(__name__)
 
@@ -94,6 +94,15 @@ class QualityService:
         current = self.model_dir / "current.pkl"
         if not current.is_file():
             return
+        # 词表版本断言：两边都声明 vocab_size 时必须一致，否则旧权重静默失效。
+        # char 口径不声明（None），历史模型也没有该字段，故不误报。
+        model_spec = self._meta.get("tokenizer")
+        if model_spec:
+            try:
+                self.tokenizer_spec.assert_compatible(TokenizerSpec.from_dict(model_spec))
+            except TokenizerError as exc:
+                raise NoModelError(f"词表版本不符，拒绝加载：{exc}",
+                                   details={"model_dir": str(self.model_dir)}) from exc
         from ..packs.quality.model_store import load_current
 
         try:
@@ -298,16 +307,24 @@ class QualityService:
 
         candidates: Dict[str, float] = {}
         best: Optional[tuple] = None
-        for mode in modes:
+        best_history: Dict[str, Any] = {}
+        for index, mode in enumerate(modes):
             classifier = NeuralIntentClassifier(num_classes=len(labels), intents=labels,
                                                 feature_mode=mode, tokenizer=tokenizer)
-            classifier.train([row["text"] for row in splits["train"]],
-                             [row["label"] for row in splits["train"]],
-                             epochs=epochs, verbose=False)
+            # 默认不传 seed：沿用全局 np.random 的旧行为（ai-dacao 的 train_local
+            # 会先 random.seed(seed)/np.random.seed(seed) 控制流）。改为每个候选
+            # 单独播种会改变权重初始化流，实测金标 0.9062 → 0.8125，属回归。
+            # 只有显式给 resume_seed 时才启用隔离随机流。
+            resume_seed = cfg.get("resume_seed")
+            history = classifier.train([row["text"] for row in splits["train"]],
+                                       [row["label"] for row in splits["train"]],
+                                       epochs=epochs, verbose=False,
+                                       seed=(int(resume_seed) + index) if resume_seed is not None else None)
             accuracy = self._score(classifier, splits["val"])
             candidates[f"mlp:{mode}"] = accuracy
             if best is None or accuracy > best[1]:
                 best = (f"mlp:{mode}", accuracy, classifier)
+                best_history = dict(history or {})
 
         for mode in [item for item in modes if item in ("token", "hybrid")] or ["hybrid"]:
             classifier = LinearTextClassifier(feature_mode=mode, tokenizer=tokenizer)
@@ -369,6 +386,13 @@ class QualityService:
                     "dataset_sha256": sha256_file(dataset_ref),
                     "tokenizer": self.tokenizer_spec.to_dict(),
                     "parent": baseline.get("version"),
+                    # P3：断点续训所需（本训练器是纯 SGD，无动量 m/v）
+                    "checkpoint": best_history.get("checkpoint"),
+                    # P0：ln(V) 判据 —— 判别式里 V 类比哈希特征维度，见 neural.py
+                    "ln_v": best_history.get("ln_v"),
+                    "final_loss": best_history.get("final_loss"),
+                    "loss_ratio": best_history.get("loss_ratio"),
+                    "learned": best_history.get("learned"),
                 },
             )
             # 只在不晋级时才换内存里的现役；候选留在 versions/ 等调用方评估
@@ -401,6 +425,13 @@ class QualityService:
                 "train": len(splits["train"]),
                 "val": len(splits["val"]),
                 "test": len(splits["test"]),
+                # P3/P0：候选的训练状态与基线判据。promote=never 时 meta.json
+                # 不写这些字段（model_store 设计如此），调用方用本字段落盘。
+                "checkpoint": best_history.get("checkpoint"),
+                "ln_v": best_history.get("ln_v"),
+                "final_loss": best_history.get("final_loss"),
+                "loss_ratio": best_history.get("loss_ratio"),
+                "learned": best_history.get("learned"),
             },
             "manifest": manifest.to_dict(),
             "promoted": promoted,

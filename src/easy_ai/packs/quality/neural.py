@@ -38,21 +38,28 @@ except ImportError:
 class DenseLayer:
     """全连接层：y = activation(W @ x + b)"""
 
-    def __init__(self, input_dim: int, output_dim: int, activation: str = "relu"):
+    def __init__(self, input_dim: int, output_dim: int, activation: str = "relu", rng=None):
         self.input_dim = input_dim
         self.output_dim = output_dim
         self.activation = activation
+        # rng 为空时不要存 np.random 模块：pickle 存不下模块对象。
+        # 用 _rng 存实例，rng property 在需要时返回全局 np.random。
+        self._rng = rng
 
         if _HAS_NUMPY:
             # He 初始化（适合 ReLU）
             scale = math.sqrt(2.0 / input_dim)
-            self.W = np.random.randn(output_dim, input_dim) * scale
+            self.W = self.rng.randn(output_dim, input_dim) * scale
             self.b = np.zeros(output_dim)
             self.dW = np.zeros_like(self.W)
             self.db = np.zeros_like(self.b)
         else:
             self.W = None
             self.b = None
+
+    @property
+    def rng(self):
+        return self._rng if self._rng is not None else np.random
 
     def forward(self, x):
         """前向传播。x: (batch, input_dim) 或 (input_dim,)"""
@@ -162,12 +169,16 @@ class MiniMLP:
     """
 
     def __init__(self, input_dim: int, hidden_dims: List[int], num_classes: int,
-                 dropout: float = 0.0):
+                 dropout: float = 0.0, rng=None):
         self.input_dim = input_dim
         self.num_classes = num_classes
         self.dropout = dropout
         self._trained = False
         self.temperature = 1.0
+        # 训练随机流可注入：默认仍用全局 np.random（旧行为不变），
+        # 但调用方可传独立 RandomState，续训时恢复其 state 即可精确复现。
+        # 不能存 np.random 模块本身（pickle 报错），故存实例 + property。
+        self._rng = rng
 
         if not _HAS_NUMPY:
             self.layers = []
@@ -178,7 +189,11 @@ class MiniMLP:
 
         for i in range(len(dims) - 1):
             act = "softmax" if i == len(dims) - 2 else "relu"
-            self.layers.append(DenseLayer(dims[i], dims[i + 1], activation=act))
+            self.layers.append(DenseLayer(dims[i], dims[i + 1], activation=act, rng=self._rng))
+
+    @property
+    def rng(self):
+        return self._rng if self._rng is not None else np.random
 
     def forward(self, x, training: bool = False):
         """前向传播，返回 (output, caches)。
@@ -208,7 +223,7 @@ class MiniMLP:
 
             # Dropout 仅训练时生效
             if training and self.dropout > 0 and i < len(self.layers) - 1:
-                mask = np.random.binomial(1, 1 - self.dropout, a.shape) / (1 - self.dropout)
+                mask = self.rng.binomial(1, 1 - self.dropout, a.shape) / (1 - self.dropout)
                 a = a * mask
 
         return a, caches
@@ -243,7 +258,8 @@ class MiniMLP:
                 dz = np.dot(da, layer.W)
 
     def fit(self, X, y, epochs: int = 50, lr: float = 0.01, batch_size: int = 32,
-            validation_data: Optional[Tuple] = None, verbose: bool = True):
+            validation_data: Optional[Tuple] = None, verbose: bool = True,
+            resume: Optional[dict] = None):
         """训练模型。
 
         Args:
@@ -254,16 +270,32 @@ class MiniMLP:
             batch_size: 批量大小
             validation_data: (X_val, y_val) 可选验证集
             verbose: 是否打印训练进度
+            resume: 可选 checkpoint —— {"rng_state": ..., "epoch": n}。
+                训练器是纯 SGD（无动量 m/v），可复现续训只需恢复 rng 与 epoch。
         """
         if not _HAS_NUMPY:
             raise RuntimeError("NumPy 未安装")
 
+        resume = resume or {}
+        rng_state = resume.get("rng_state")
+        if rng_state is not None:
+            try:
+                restored = list(rng_state)
+                if len(restored) >= 2 and isinstance(restored[1], list):
+                    restored[1] = np.asarray(restored[1], dtype=np.uint32)
+                self.rng.set_state(tuple(restored))
+            except (ValueError, TypeError) as exc:
+                raise ValueError(f"rng_state 无法恢复：{exc}") from exc
+        start_epoch = int(resume.get("epoch", 0) or 0)
+        if start_epoch < 0 or start_epoch > epochs:
+            raise ValueError(f"resume.epoch 越界：{start_epoch}（总轮数 {epochs}）")
+
         n_samples = X.shape[0]
         history = {"loss": [], "val_loss": [], "accuracy": [], "val_accuracy": []}
 
-        for epoch in range(epochs):
+        for epoch in range(start_epoch, epochs):
             # 洗牌
-            indices = np.random.permutation(n_samples)
+            indices = self.rng.permutation(n_samples)
             X_shuffled = X[indices]
             y_shuffled = y[indices]
 
@@ -307,6 +339,26 @@ class MiniMLP:
                 print(msg)
 
         self._trained = True
+        # ln(V) 判据：生成式里 V 是词表；判别式此处类比为哈希特征维度
+        # （char/hybrid 的 256/266 维），量纲不同但同作「随机猜测基线」参照。
+        ln_v = float(np.log(max(1, self.input_dim)))
+        final_loss = float(history["loss"][-1]) if history["loss"] else 0.0
+        checkpoint = None
+        if hasattr(self.rng, "get_state"):
+            state = self.rng.get_state()
+            # np.random.get_state(): (str, ndarray<uint32>, int, int, float)
+            # JSON/msgpack 存不下 ndarray，显式转 list；str 保持原样。
+            checkpoint = [state[0], [int(x) for x in state[1]], int(state[2]),
+                          int(state[3]), float(state[4])]
+        history["checkpoint"] = {
+            "rng_state": checkpoint,
+            "epoch": epochs,
+            "step": max(0, len(history["loss"])),
+        }
+        history["ln_v"] = round(ln_v, 4)
+        history["final_loss"] = round(final_loss, 4)
+        history["loss_ratio"] = round(final_loss / ln_v, 4) if ln_v else 0.0
+        history["learned"] = bool(final_loss > 0 and final_loss < ln_v * 0.8)
         return history
 
     def predict(self, X) -> np.ndarray:
@@ -435,7 +487,8 @@ class NeuralIntentClassifier:
         return combine(texts, mode=self._feature_mode, tokenizer=self._tokenizer)
 
     def train(self, texts: List[str], labels: List[str],
-              epochs: int = 100, lr: float = 0.05, verbose: bool = True):
+              epochs: int = 100, lr: float = 0.05, verbose: bool = True,
+              resume: Optional[dict] = None, seed: Optional[int] = None):
         """训练意图分类器。
 
         Args:
@@ -444,6 +497,8 @@ class NeuralIntentClassifier:
             epochs: 训练轮数
             lr: 学习率
             verbose: 是否打印进度
+            resume: checkpoint（rng_state + epoch），用于确定性续训
+            seed: 新建训练随机流的种子；指定后不污染调用方全局 np.random
         """
         if not _HAS_NUMPY:
             print("[NeuralIntentClassifier] NumPy 未安装，跳过训练。")
@@ -464,14 +519,16 @@ class NeuralIntentClassifier:
                 y[i, self._label_to_idx["unknown"]] = 1.0
 
         # 创建并训练模型
+        rng = np.random.RandomState(seed) if seed is not None else None
         self._model = MiniMLP(
             input_dim=self._vectorizer_dim,
             hidden_dims=[64, 32],
             num_classes=self.num_classes,
-            dropout=0.1
+            dropout=0.1,
+            rng=rng,
         )
 
-        history = self._model.fit(X, y, epochs=epochs, lr=lr, verbose=verbose)
+        history = self._model.fit(X, y, epochs=epochs, lr=lr, verbose=verbose, resume=resume)
         self._trained = True
         return history
 

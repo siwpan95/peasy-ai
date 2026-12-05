@@ -1,0 +1,12 @@
+# 知识资产声明 —— peasy-ai 仓（S4 批量起草 2026-12-06；role/资产为机器草稿，待核）
+schema: pkm/entry/v0
+repo: peasy-ai
+role: 正在按 [PLAN.md](PLAN.md) 从「对话核心」升级为「本地优先的 AI 运行时」：
+owner: SIWPAN
+assets:
+  - path: docs/adr/**
+    kind: record
+    freshness: never
+    expires: never
+knowledge:
+  toolkit: none

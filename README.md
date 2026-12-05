@@ -77,6 +77,30 @@ peasy-ai serve --port 8765          # OpenAI 兼容：base_url=http://127.0.0.1:
 > 按既有做法**删仓重建**为 `siwpan/peasy-ai`，而非在旧仓上改名 —— 避免残留矛盾内容。
 > 旧地址已失效且无重定向。
 
+## 作为 agent 的 AI 运行时（2026-12-06 实测）
+
+> 本机时点事实（@SIWPAN，2026-12-06）；换机/换版复跑本节命令验证。
+
+四仓体系的 `agent` 通过**标准 OpenAI 兼容端点**消费本仓，不把 12 层内核拖进调用方进程：
+
+```bash
+# 1) 起服务（回环免 token；需 features.server=true）
+peasy-ai serve --host 127.0.0.1 --port 8765
+# 2) agent 侧对话（零依赖 urllib）
+agent ai "hello" --model local-tiny        # → "嗯！有什么可以帮你的？"（AICore 生成）
+# 3) agent 侧工具通道（gate 化转发）
+agent tool list                             # 5 工具 + action 策略表
+agent tool call math_eval --args '{"expression":"12*12+1"}'   # → {"ok":true,"value":145}
+agent tool approve http_get --args '{"url":"https://example.com"}'  # → peasy1.* 令牌（绑参数、一次性）
+```
+
+实测要点：
+* **工具执行面**：5 内置工具（时间/数学/骰子/只读文件/HTTP GET），风险分级（read/net），
+  `allow_hosts` 白名单在 `tools` 直下（非嵌套）；审批令牌 `peasy1.*` **绑定工具+参数哈希**，
+  重放被拒（「审批令牌已被使用（重放被拒绝）」）；
+* **对话面**：`local-tiny`（AICore：规则/记忆/马尔科夫/TextCNN）真实生成；
+  模型由 `ai-dacao` 训练产出（gold 0.9062 / promoted），`quality.classify` 直接消费其模型目录。
+
 ## 安装
 
 ```bash

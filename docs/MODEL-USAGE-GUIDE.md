@@ -71,8 +71,9 @@ peasy-ai model chat --provider hf_local "用一句话介绍你自己"
 | 项 | 结果 |
 |---|---|
 | tokenizer 兼容 | Qwen2.5-0.5B-Instruct 的 `tokenizer.json` 被 `quality.tokenizer.HFTokenizer` 直接加载，vocab 151643，中英编解码回环通过，**零改动** |
-| 缺 transformers 降级 | `chat()` 报 `ProviderError` 并提示 `pip install 'peasy-ai[hf]'`，核心零依赖功能不受影响（测试 `tests/test_hf_local.py` 16 项覆盖） |
-| 权重生成 | 本机未装 transformers/torch，`hf_local` 真生成待装 `[hf]` 后复跑——装完先跑 `peasy-ai model probe hf_local` 再当现役 |
+| 缺 transformers 降级 | `chat()` 报 `ProviderError` 并提示 `pip install 'peasy-ai[hf]'`，核心零依赖功能不受影响（测试 `tests/test_hf_local.py` 覆盖） |
+| **真生成（GPU）** | 本机 Python 3.14 + torch 2.13.0+cu126 + transformers 5.15.1，CUDA 可用；chat（`temperature=0` 问 1+1 → `2`）与流式（TextIteratorStreamer 逐段）均通过；transformers 5.x `dtype` 参数已兼容（4.x 回退 `torch_dtype`），零弃用警告 |
+| 环境区分 | 托管运行时（如 Agent 沙箱的内置 Python）与本机 Python 是**两个环境**——探测依赖时先确认目标解释器，别拿托管环境的 import 结果判断本机 |
 
 ### 2.4 边界（如实）
 

@@ -133,15 +133,28 @@ class HFLocalProvider:
                 self.model_dir, trust_remote_code=self.trust_remote_code
             )
             dtype = getattr(torch, _DTYPE_MAP[self.dtype_name]) if self.dtype_name in _DTYPE_MAP else None
-            model = AutoModelForCausalLM.from_pretrained(
-                self.model_dir, torch_dtype=dtype, trust_remote_code=self.trust_remote_code
-            )
+            model = self._from_pretrained(AutoModelForCausalLM, dtype)
             if self.device in ("cuda", "auto") and torch.cuda.is_available():
                 model = model.to("cuda")
             self._tokenizer = tokenizer
             self._model = model
             self._context_window = self._read_context_window()
             self._loaded = True
+
+    def _from_pretrained(self, cls: Any, dtype: Any) -> Any:
+        """transformers 5.x 用 ``dtype``，4.x 只认 ``torch_dtype``。
+
+        ``from_pretrained`` 多为 ``**kwargs`` 形态，签名探测不可靠：
+        先按新参数 ``dtype`` 调，``TypeError``（旧版不认识该参数）再回退 ``torch_dtype``。
+        """
+        try:
+            return cls.from_pretrained(
+                self.model_dir, trust_remote_code=self.trust_remote_code, dtype=dtype
+            )
+        except TypeError:
+            return cls.from_pretrained(
+                self.model_dir, trust_remote_code=self.trust_remote_code, torch_dtype=dtype
+            )
 
     # ------------------------------------------------------------------ #
     # prompt 组装与采样参数

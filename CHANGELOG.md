@@ -35,8 +35,16 @@
 
 本地推理不再只能走 ollama（进程外）/ openai_compat（要起服务）：小模型（0.5B 级）
 可由运行时进程内直接吃 HF 权重目录，配合 ModelScope/HuggingFace 缓存即装即用。
-新增 16 项测试（注册 / 配置 / 目录有效性 / 缺依赖降级 / stop 截断），
-全量 506 passed + 5 subtests（2026-12-06 @SIWPAN 现场复跑口径）。
+新增 18 项测试（注册 / 配置 / 目录有效性 / 缺依赖降级 / stop 截断 / dtype 参数回退），
+全量以现场复跑为准。
+
+### 实测（2026-12-06 @SIWPAN，本机 Python 3.14 + torch 2.13.0+cu126 + transformers 5.15.1）
+
+- Qwen2.5-0.5B-Instruct（ModelScope 快照）`chat` 与流式均通过（GPU）；
+- transformers 5.x 弃用 `torch_dtype`（改 `dtype`）：`_from_pretrained` 先按 `dtype` 调、
+  `TypeError` 回退 `torch_dtype`，两端版本兼容，零弃用警告；
+- 注意：transformers 5.x 的 Qwen2 import 链路需要 `torchvision.io`——本机 torchvision
+  被降级到 0.2.0 时加载直接炸（已恢复 0.28.0+cu126）。
 
 ## [1.14.1] - 2026-12-05（added_tokens 纳入 HF 词表）
 

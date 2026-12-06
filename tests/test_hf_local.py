@@ -116,6 +116,36 @@ class TestAvailability(unittest.TestCase):
             provider.rerank("q", ["d"])
 
 
+class TestDtypeParamFallback(unittest.TestCase):
+    """_from_pretrained 的 dtype/torch_dtype 参数回退（transformers 4.x/5.x 兼容）。"""
+
+    @staticmethod
+    def _factory(accepts):
+        class _Factory:
+            calls = []
+
+            @classmethod
+            def from_pretrained(cls, path, trust_remote_code=False, **kwargs):
+                if "dtype" in kwargs and "dtype" not in accepts:
+                    raise TypeError("unexpected keyword argument 'dtype'")
+                _Factory.calls.append(kwargs)
+                return "model"
+        return _Factory
+
+    def test_new_transformers_uses_dtype(self):
+        provider = HFLocalProvider({"model_dir": "/tmp/x"})
+        factory = self._factory(accepts={"dtype"})
+        self.assertEqual(provider._from_pretrained(factory, None), "model")
+        self.assertIn("dtype", factory.calls[0])
+        self.assertNotIn("torch_dtype", factory.calls[0])
+
+    def test_old_transformers_falls_back(self):
+        provider = HFLocalProvider({"model_dir": "/tmp/x"})
+        factory = self._factory(accepts={"torch_dtype"})
+        self.assertEqual(provider._from_pretrained(factory, None), "model")
+        self.assertEqual(factory.calls, [{"torch_dtype": None}])
+
+
 class TestTruncateAtStop(unittest.TestCase):
     def test_no_stops(self):
         text, hit = truncate_at_stop("abc", None)

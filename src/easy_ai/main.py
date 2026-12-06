@@ -724,9 +724,38 @@ def build_parser():
     return parser
 
 
+def _extract_feature_overrides(argv: list[str]) -> tuple[dict, list[str]]:
+    """提取 `--features.<name>=<bool>` 覆盖（报告 P0-3 的命令口径）。
+
+    为什么要单独解析：`--features.llm_primary=true` 不是任何子命令的已知参数，
+    argparse 会直接报 unrecognized。报告 230 行的验收命令就是这么写的，
+    所以必须在入口处认它——否则「按报告敲命令」永远打不开通道。
+
+    实现走既有的 `PEASY__` 环境变量覆盖通道（config.py:176），
+    这样任何子命令内部调用 `Config.load()` 都能读到，无需改 1500 行 CLI。
+    """
+    overrides: dict = {}
+    rest: list[str] = []
+    for token in argv:
+        if token.startswith("--features.") and "=" in token:
+            key, _, raw = token.partition("=")
+            name = key[len("--features."):]
+            value = str(raw).strip().lower() in ("1", "true", "yes", "on")
+            if name:
+                overrides[name] = value
+                continue
+        rest.append(token)
+    return overrides, rest
+
+
 def main():
     parser = build_parser()
-    args = parser.parse_args()
+    feature_overrides, argv = _extract_feature_overrides(sys.argv[1:])
+    if feature_overrides:
+        # 复用既有 PEASY__ 覆盖通道：PEASY__FEATURES__<NAME>=true
+        for name, value in feature_overrides.items():
+            os.environ[f"PEASY__FEATURES__{name.upper()}"] = "true" if value else "false"
+    args = parser.parse_args(argv)
 
     # 初始化日志
     log_level = getattr(logging, args.log_level)

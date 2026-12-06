@@ -35,6 +35,9 @@ DEFAULTS: Dict[str, Any] = {
     },
     "features": {
         "llm": False,
+        # llm_primary：报告 P0-3 / 阶段 1 的开关口径（LLM 为默认生成核心）。
+        # 与 llm 等价，两个名字都可打开通道；保留双名是为了「按报告命令启动可生效」。
+        "llm_primary": False,
         "rag": False,
         "tools": False,
         "mcp": False,

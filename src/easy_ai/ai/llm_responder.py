@@ -81,10 +81,36 @@ def _cfg_get(config: Any, path: str, default: Any = None) -> Any:
     return default
 
 
+def _env_flag(name: str) -> Optional[bool]:
+    """读 `PEASY__FEATURES__<NAME>` 覆盖（main.py 的 --features.* 落到这里）。"""
+    import os
+    raw = os.environ.get(f"PEASY__FEATURES__{name.upper()}")
+    if raw is None:
+        return None
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+
 def build_responder(config: Any, *, router: Any = None) -> Optional[LLMBackedResponder]:
-    """按 features.llm 构造 responder；未启用返回 None（零行为变化）。"""
+    """按 features 开关构造 responder；未启用返回 None（零行为变化）。
+
+    开关名兼容（2026-12-06 复核 1）：报告 P0-3 与阶段 1 验收命令写的是
+    `features.llm_primary=true`，而 `kernel/config.py` 的 DEFAULTS 只有 `features.llm`。
+    两者都必须能打开通道——否则「按报告原文敲命令不生效」。
+
+    覆盖优先级：环境变量（命令行 --features.*）> 配置文件 > 默认 false。
+    AICore 用的是 ai 包自己的 ConfigLoader，不经过 kernel.Config，
+    所以这里必须显式查环境变量，否则 serve 能开而 AICore 打不开。
+    """
     features = _cfg_get(config, "features", {}) or {}
-    if not isinstance(features, dict) or not bool(features.get("llm", False)):
+    if not isinstance(features, dict):
+        features = {}
+    enabled = (
+        _env_flag("llm_primary") is True
+        or _env_flag("llm") is True
+        or bool(features.get("llm_primary", False))
+        or bool(features.get("llm", False))
+    )
+    if not enabled:
         return None
     if router is None:
         from ..models.router import ModelRouter

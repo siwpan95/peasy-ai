@@ -74,6 +74,38 @@ class TestModelPlanner(unittest.TestCase):
         planner("x", {"plan_calls": 0})
         self.assertIsNone(router.calls[0].tools)
 
+    def test_reflection_on_failure(self):
+        """ReflectionStep：失败 observation 必须以 system 反思提示回送模型。"""
+        router = _Router([_final_response("改用别的方法")])
+        planner = ModelPlanner(router, max_reflections=2)
+        state = {
+            "plan_calls": 1,
+            "observations": [{"tool": "search", "ok": False, "text": "连接超时"}],
+        }
+        planner("查一下", state)
+        contents = [m.content for m in router.calls[0].messages]
+        self.assertTrue(any("【反思】" in c for c in contents), "必须注入反思提示")
+        self.assertTrue(any("连接超时" in c for c in contents), "必须带上错误原文")
+        self.assertEqual(planner.reflections, 1)
+
+    def test_reflection_capped(self):
+        """反思次数有上限，不无限自省。"""
+        router = _Router([_final_response("ok")])
+        planner = ModelPlanner(router, max_reflections=1)
+        state = {"plan_calls": 1, "observations": [{"tool": "t", "ok": False, "text": "err"}]}
+        planner("x", state)   # 第 1 次：注入
+        planner("x", state)   # 第 2 次：已达上限，不再注入
+        self.assertEqual(planner.reflections, 1)
+        second = [m.content for m in router.calls[1].messages]
+        self.assertFalse(any("【反思】" in c for c in second))
+
+    def test_no_reflection_on_success(self):
+        router = _Router([_final_response("ok")])
+        planner = ModelPlanner(router)
+        planner("x", {"plan_calls": 1, "observations": [{"tool": "t", "ok": True, "text": "fine"}]})
+        contents = [m.content for m in router.calls[0].messages]
+        self.assertFalse(any("【反思】" in c for c in contents))
+
 
 if __name__ == "__main__":
     unittest.main()

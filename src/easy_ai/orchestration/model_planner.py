@@ -26,15 +26,41 @@ class ModelPlanner:
         *,
         tool_schemas: Optional[List[Dict[str, Any]]] = None,
         max_rounds: int = 8,
+        max_reflections: int = 2,
         system_prompt: str = "",
         model: Optional[str] = None,
     ) -> None:
         self.router = router
         self.tool_schemas = list(tool_schemas or [])
         self.max_rounds = max(1, int(max_rounds))
+        self.max_reflections = max(0, int(max_reflections))
         self.system_prompt = str(system_prompt or "你是工具使用者：需要信息时调用工具，拿到结果后继续决策；完成时直接给最终回答。")
         self.model = model
         self.last_raw: List[Dict[str, Any]] = []
+        self.reflections = 0
+
+    def _reflection_hint(self, state: Dict[str, Any]) -> str:
+        """ReflectionStep（报告 241 行）：把失败的 observation 与校验结果显式回送模型。
+
+        触发条件：最近一条 observation 的 ok=False，且尚未超过 max_reflections。
+        不自动重试同一工具——只给模型「上一动作为何失败」的显式信号，让它换参数/换工具。
+        """
+        observations = state.get("observations") or []
+        if not observations:
+            return ""
+        last = observations[-1]
+        if last.get("ok", True):
+            return ""
+        if self.reflections >= self.max_reflections:
+            return ""
+        self.reflections += 1
+        return (
+            "【反思】上一步工具调用失败，不要重复同样的调用。\n"
+            f"工具：{last.get('tool')}\n"
+            f"错误：{str(last.get('text') or '')[:300]}\n"
+            "请分析失败原因（参数错误 / 工具不适用 / 前置条件缺失），"
+            "改用不同参数或不同工具；若无法完成，直接给出最终回答并说明卡点。"
+        )
 
     def __call__(self, task: str, state: Dict[str, Any]) -> List[Dict[str, Any]]:
         rounds = int(state.get("plan_calls", 0))
@@ -50,6 +76,9 @@ class ModelPlanner:
                 content=str(obs.get("text") or ""),
                 tool_call_id=str(obs.get("tool_call_id") or ""),
             ))
+        hint = self._reflection_hint(state)
+        if hint:
+            messages.append(Message(role="system", content=hint))
 
         req = ChatRequest(
             messages=messages,

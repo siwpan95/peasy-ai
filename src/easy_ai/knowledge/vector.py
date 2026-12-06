@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from typing import Dict, List, Sequence
+from typing import Any, Dict, List, Sequence
 
 from .text import tokens as tokenize
 from .types import Chunk, Hit
@@ -34,9 +34,13 @@ class HashingEmbedder:
 class MemoryVectorIndex:
     name = "vector-memory"
 
-    def __init__(self, config: dict | None = None) -> None:
+    def __init__(self, config: dict | None = None, embedder: Any = None) -> None:
         self.config = dict(config or {})
-        self.embedder = HashingEmbedder(int(self.config.get("dim", 256) or 256))
+        # 外部嵌入通道（duck-type .embed(texts)）：传 provider（如 hf_local mode=embed）
+        # 即切换到语义向量；默认仍 HashingEmbedder（离线兜底，零依赖不变）。
+        self.embedder: Any = embedder if embedder is not None else HashingEmbedder(
+            int(self.config.get("dim", 256) or 256)
+        )
         self.chunks: Dict[str, Chunk] = {}
         self.vectors: Dict[str, List[float]] = {}
 
@@ -92,5 +96,6 @@ class MemoryVectorIndex:
             "backend": self.name,
             "count": len(self.chunks),
             "docs": len({chunk.doc_id for chunk in self.chunks.values()}),
-            "dim": self.embedder.dim,
+            "dim": getattr(self.embedder, "dim", 0),
+            "embedder": getattr(self.embedder, "name", type(self.embedder).__name__),
         }

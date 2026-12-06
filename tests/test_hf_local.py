@@ -115,6 +115,41 @@ class TestAvailability(unittest.TestCase):
         with self.assertRaises(ProviderError):
             provider.rerank("q", ["d"])
 
+    def test_mode_invalid_raises(self):
+        """mode 只认 chat/embed/rerank（2026-12-06 A2 改造）。"""
+        with self.assertRaises(ProviderError):
+            create_provider("hf_local", {"mode": "magic"})
+
+    def test_caps_follow_mode(self):
+        """caps 按 mode 如实上报：chat 无 embed/rerank；embed/rerank 各自只开自家位。"""
+        caps_chat = create_provider("hf_local", {"mode": "chat"}).capabilities()
+        self.assertFalse(caps_chat.embeddings)
+        self.assertFalse(caps_chat.rerank)
+        self.assertTrue(caps_chat.streaming)
+        caps_embed = create_provider("hf_local", {"mode": "embed"}).capabilities()
+        self.assertTrue(caps_embed.embeddings)
+        self.assertFalse(caps_embed.rerank)
+        self.assertFalse(caps_embed.streaming)
+        caps_rerank = create_provider("hf_local", {"mode": "rerank"}).capabilities()
+        self.assertTrue(caps_rerank.rerank)
+        self.assertFalse(caps_rerank.embeddings)
+
+    def test_embed_mode_still_refused_without_deps(self):
+        """embed 模式缺 transformers 时同样 ProviderError + 安装提示（降级语义一致）。"""
+        try:
+            import transformers  # noqa: F401
+
+            self.skipTest("环境装了 transformers，降级路径不可测")
+        except ImportError:
+            pass
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = _make_model_dir(tmp)
+            provider = create_provider("hf_local", {"mode": "embed", "model_dir": model_dir})
+            self.assertTrue(provider.capabilities().embeddings)
+            with self.assertRaises(ProviderError) as ctx:
+                provider.embed(["hello"])
+            self.assertIn("peasy-ai[hf]", str(ctx.exception))
+
 
 class TestDtypeParamFallback(unittest.TestCase):
     """_from_pretrained 的 dtype/torch_dtype 参数回退（transformers 4.x/5.x 兼容）。"""

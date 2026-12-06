@@ -5,7 +5,9 @@
 - **零硬依赖**：``transformers``/``torch`` 缺失时 ``available()`` 仍按目录有效性判定，
   ``chat()`` 抛 ``ProviderError`` 并给出可执行的补救提示，不会让 ``create()`` 起不来；
 - **不烤盘符**：``model_dir`` 来自配置或环境变量 ``PEASY_HF_MODEL_DIR``，代码不写本机路径；
-- **能力面诚实**：不提供 embed / rerank / tools，``capabilities`` 如实上报；
+- **能力面诚实**：能力由 ``mode`` 决定并如实上报——``chat``（默认，生成式）、
+  ``embed``（AutoModel + last-token 池化，对齐 Qwen3-Embedding 官方推理式）、
+  ``rerank``（单塔 yes/no 打分，对齐 Qwen3-Reranker）；互不虚报；
 - **流式**：优先 ``TextIteratorStreamer``（transformers >= 4.26），缺失时退化为
   单段伪流式，不假装逐 token；
 - **Base / Instruct 分开对待**：Instruct 走 chat template；Base 权重即使带
@@ -21,6 +23,7 @@
     {
       "type": "hf_local",
       "enabled": true,
+      "mode": "chat",            // chat（默认）| embed | rerank
       "model_dir": "（本地 HF 模型目录；也可用环境变量 PEASY_HF_MODEL_DIR）",
       "repo": "（可选，缓存里的 repo id；model_dir 为空时自动解析）",
       "prompt_mode": "auto",
@@ -29,6 +32,9 @@
       "max_new_tokens": 256,
       "trust_remote_code": false
     }
+
+embed 模式附加项：``task_instruction``（query 侧检索指令）、``embed_instruct_mode``
+（``all``＝全部输入加前缀；``none``＝纯文档侧，默认 ``all``）、``max_length``（截断，默认 8192）。
 """
 from __future__ import annotations
 
@@ -89,6 +95,9 @@ class HFLocalProvider:
             self.prompt_mode = "auto"
         self.device = str(self.config.get("device", "auto")).lower()
         self.dtype_name = str(self.config.get("dtype", "auto")).lower()
+        self.mode = str(self.config.get("mode", "chat")).lower()
+        if self.mode not in ("chat", "embed", "rerank"):
+            raise ProviderError(f"hf_local mode 只支持 chat/embed/rerank，收到：{self.mode}")
         self.max_new_tokens = int(self.config.get("max_new_tokens", 256))
         self.trust_remote_code = bool(self.config.get("trust_remote_code", False))
         self._model: Any = None
@@ -110,10 +119,10 @@ class HFLocalProvider:
         return ModelCaps(
             context_window=context,
             tools=False,
-            streaming=True,
+            streaming=self.mode == "chat",
             json_schema=False,
-            embeddings=False,
-            rerank=False,
+            embeddings=self.mode == "embed",
+            rerank=self.mode == "rerank",
         )
 
     def _read_context_window(self) -> int:
@@ -143,19 +152,31 @@ class HFLocalProvider:
                 )
             try:
                 import torch
-                from transformers import AutoModelForCausalLM, AutoTokenizer
+                from transformers import AutoTokenizer
             except ImportError as exc:
                 raise ProviderError(
                     f"hf_local 需要可选依赖 transformers+torch（当前缺失：{exc.name}）；"
                     "安装：pip install 'peasy-ai[hf]'"
                 ) from exc
             tokenizer = AutoTokenizer.from_pretrained(
-                self.model_dir, trust_remote_code=self.trust_remote_code
+                self.model_dir, trust_remote_code=self.trust_remote_code, padding_side="left"
             )
             dtype = getattr(torch, _DTYPE_MAP[self.dtype_name]) if self.dtype_name in _DTYPE_MAP else None
-            model = self._from_pretrained(AutoModelForCausalLM, dtype)
-            if self.device in ("cuda", "auto") and torch.cuda.is_available():
-                model = model.to("cuda")
+            if self.mode in ("chat", "rerank"):
+                # chat 走 generate；rerank 用 CausalLM 的 LM head 取 yes/no token logits
+                # （Qwen3-Reranker 是 causal 底座，AutoModel 无 logits 会 AttributeError）
+                from transformers import AutoModelForCausalLM
+
+                model = self._from_pretrained(AutoModelForCausalLM, dtype)
+                if self.device in ("cuda", "auto") and torch.cuda.is_available():
+                    model = model.to("cuda")
+            else:
+                # embed：AutoModel 取隐藏态（last_hidden_state），不做 generate
+                from transformers import AutoModel
+
+                model = self._from_pretrained(AutoModel, dtype)
+                if self.device in ("cuda", "auto") and torch.cuda.is_available():
+                    model = model.to("cuda")
             self._tokenizer = tokenizer
             self._model = model
             self._context_window = self._read_context_window()
@@ -290,18 +311,117 @@ class HFLocalProvider:
             yield ChatDelta(content="", finish_reason="stop")
 
     # ------------------------------------------------------------------ #
-    # 不提供的能力：如实拒绝
+    # 嵌入 / 重排（mode=embed / rerank 时启用；对齐 Qwen3 官方推理式）
     # ------------------------------------------------------------------ #
+    def _apply_instruct(self, texts: Sequence[str]) -> list[str]:
+        """query 侧检索指令前缀（Qwen3-Embedding 口径：query 加、doc 不加）。"""
+        instruct = str(self.config.get("task_instruction", "") or "").strip()
+        mode = str(self.config.get("embed_instruct_mode", "all")).lower()
+        if not instruct or mode == "none":
+            return list(texts)
+        return [f"Instruct: {instruct}\nQuery:{t}" for t in texts]
+
+    def _encode_padded(self, texts: Sequence[str], max_length: int) -> Any:
+        """tokenize + 逐条 append EOS + pad（left），返回已到设备的 batch。
+
+        EOS 是 Qwen3-Embedding last-token 池化的锚点，必须逐条追加（官方口径）。
+        """
+        import torch
+
+        assert self._tokenizer is not None
+        eos_id = self._tokenizer.eos_token_id
+        batch = self._tokenizer(
+            list(texts), padding=False, truncation=True, max_length=max_length
+        )["input_ids"]
+        for ids in batch:
+            if eos_id is not None:
+                ids.append(eos_id)
+        padded = self._tokenizer.pad(
+            {"input_ids": batch}, padding=True, return_tensors="pt"
+        ).to(self._model.device)
+        return padded
+
+    def _last_hidden_pool(self, outputs: Any, attention_mask: Any) -> Any:
+        """last-token 池化：left padding 直接取末位；right padding 按 mask 长度取。"""
+        import torch
+
+        hidden = outputs.last_hidden_state
+        if bool((attention_mask[:, -1] == 1).all()):
+            return hidden[:, -1]
+        seq = attention_mask.sum(dim=1) - 1
+        return hidden[torch.arange(hidden.shape[0], device=hidden.device), seq]
+
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        raise ProviderError("hf_local 是生成式底座，不提供嵌入；嵌入用 openai_compat / ollama 端点")
+        if self.mode != "embed":
+            raise ProviderError(
+                "hf_local 此实例 mode=chat（生成式底座），不提供嵌入；"
+                "配置 mode='embed' 的 provider 节点（如 Qwen3-Embedding-0.6B）"
+            )
+        self._ensure_loaded()
+        assert self._tokenizer is not None and self._model is not None
+        import torch
+        import torch.nn.functional as F
+
+        max_length = int(self.config.get("max_length", 8192))
+        processed = self._apply_instruct(texts)
+        padded = self._encode_padded(processed, max_length)
+        with torch.no_grad():
+            outputs = self._model(**padded)
+        pooled = self._last_hidden_pool(outputs, padded["attention_mask"])
+        vectors = F.normalize(pooled, p=2, dim=1)
+        return [row.tolist() for row in vectors.cpu()]
+
+    _RERANK_PREFIX = (
+        "<|im_start|>system\nJudge whether the Document meets the requirements "
+        "based on the Query and the Instruct provided. Note that the requirement "
+        "can be reasonable. For example, the requirement can be about length, "
+        "style, or any other requirements.\n<|im_end|>\n<|im_start|>user\n"
+    )
+    _RERANK_SUFFIX = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
 
     def rerank(self, query: str, docs: Sequence[str]) -> list[float]:
-        raise ProviderError("hf_local 不提供重排")
+        if self.mode != "rerank":
+            raise ProviderError(
+                "hf_local 此实例不提供重排；配置 mode='rerank' 的 provider 节点"
+                "（如 Qwen3-Reranker-0.6B）"
+            )
+        self._ensure_loaded()
+        assert self._tokenizer is not None and self._model is not None
+        import torch
+
+        max_length = int(self.config.get("max_length", 8192))
+        instruct = str(self.config.get("task_instruction", "") or "").strip()
+        pairs = []
+        for doc in docs:
+            q = f"<|im_start|>query\n{instruct}{query}<|im_end|>\n"
+            d = f"<|im_start|>document\n{doc}<|im_end|>\n"
+            pairs.append(self._RERANK_PREFIX + q + d + self._RERANK_SUFFIX)
+        # 截断按 token 级做（超长 doc 从尾部丢，保 query 与模板完整）
+        kept: list[list[int]] = []
+        for text in pairs:
+            ids = self._tokenizer(text, add_special_tokens=False)["input_ids"]
+            if len(ids) > max_length:
+                ids = ids[: max_length - 8] + ids[-8:]
+            kept.append(ids)
+        padded = self._tokenizer.pad(
+            {"input_ids": kept}, padding=True, return_tensors="pt"
+        ).to(self._model.device)
+        tok = self._tokenizer
+        yes_id = tok.convert_tokens_to_ids("yes")
+        no_id = tok.convert_tokens_to_ids("no")
+        with torch.no_grad():
+            logits = self._model(**padded).logits[:, -1, :]
+        scores: list[float] = []
+        for row in logits:
+            pair = torch.tensor([float(row[no_id]), float(row[yes_id])])
+            probs = torch.softmax(pair, dim=-1)
+            scores.append(float(probs[1]))  # P(yes)
+        return scores
 
     def __repr__(self) -> str:
         state = "loaded" if self._loaded else ("ready" if self.available() else "unconfigured")
         label = Path(self.model_dir).name if self.model_dir else "-"
-        return f"<HFLocalProvider dir={label} {state}>"
+        return f"<HFLocalProvider mode={self.mode} dir={label} {state}>"
 
 
 __all__ = ["HFLocalProvider", "ENV_MODEL_DIR", "truncate_at_stop"]

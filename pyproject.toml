@@ -32,6 +32,7 @@ numpy = ["numpy>=1.20"]
 jieba = ["jieba>=0.42"]
 sklearn = ["scikit-learn>=1.0"]
 hf = ["transformers>=4.37", "torch>=2.0"]
+download = ["modelscope>=1.23"]
 all = ["numpy>=1.20", "jieba>=0.42", "scikit-learn>=1.0"]
 dev = ["pytest>=7.0", "build>=1.0", "twine>=5.0"]
 

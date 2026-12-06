@@ -115,9 +115,13 @@ peasy-ai model cache --repo qwen/Qwen2.5-0.5B     # 只看指定 repo
 残留、16721MB，属「没下完」，不会被当成可用模型。切换来源标注只写
 「HF / ModelScope」二选一，不混写。
 
-### 2.5 边界（如实）
+### 2.5 边界（如实，2026-12-06 embed/rerank 翻页）
 
-- 不提供 `embed` / `rerank` / 工具调用；嵌入走 `ollama` 或 `openai_compat`；
+- **embed / rerank 已上线（A2，2026-12-06）**：`mode` 配置三态——`chat`（默认，生成式）/
+  `embed`（Qwen3-Embedding 官方推理式：EOS 追加 + last-token 池化 + L2 归一）/ `rerank`
+  （Qwen3-Reranker 单塔 yes/no 打分）。能力按 mode 如实上报，chat 模式仍拒绝 embed/rerank。
+  GPU 实测（RTX 3060 / transformers 5.15.1）：1024 维向量、语义排序正确、rerank P(yes) 排序正确。
+- 工具调用不提供；chat 模式的嵌入仍走 `ollama` / `openai_compat`（或换 `mode=embed` 节点）；
 - 943MB 级权重**永不进 git**（`.gitignore` 口径），换机重下或走 ModelScope 缓存；
 - 0.5B 级别模型生成质量有限：当「本地能跑的基线」，别跟远端大模型比文采。
 

@@ -26,12 +26,13 @@ def main() -> int:
     args = ap.parse_args()
 
     target = Path(args.dir) / args.model_id.replace("/", "__")
-    # 完整性判据：config.json + 正式权重（*.safetensors，排除 .incomplete 断点文件）。
+    # 完整性判据：config.json + 正式权重（*.safetensors 或 *.bin，排除 .incomplete 断点文件）。
     # 下载中断时 config.json 可能已落盘而权重停在 .incomplete——只查 config 会误判。
     if (target / "config.json").is_file():
         weights_ok = any(
             p.is_file() and not p.name.endswith(".incomplete")
-            for p in target.glob("*.safetensors")
+            for pattern in ("*.safetensors", "*.bin")
+            for p in target.glob(pattern)
         )
         if weights_ok:
             print(f"[skip] already present: {target}")

@@ -32,6 +32,8 @@ import json
 import logging
 import os
 import asyncio
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple, Callable
 
@@ -47,6 +49,17 @@ from .logger import get_logger, ensure_logger  # 使用 ai 模块的日志
 # 确保日志系统已初始化
 ensure_logger()
 logger = get_logger("core")
+
+
+@dataclass
+class _RecallItem:
+    """P1-3 召回输入的最小结构（duck-type MemoryItem 的 text/confidence/created_at）。"""
+
+    text: str
+    confidence: float = 0.5
+    created_at: str = ""
+    kind: str = "legacy"
+    pin: bool = False
 
 
 class AICore:
@@ -124,6 +137,40 @@ class AICore:
     # ============================================================
     # 主接口
     # ============================================================
+    def _recall_block(self, message: str) -> str:
+        """P1-3：三因子召回 → prompt 片段；空召回返回空串并记 memory_hits=0。"""
+        self.last_memory_hits: List[Dict[str, Any]] = []
+        try:
+            from ..memory.recall import build_context_block, recall
+        except Exception:
+            return ""
+        items: List[Any] = []
+        # 源 1：legacy 问答记忆（question -> answers）
+        try:
+            for question, answers in (self.memory._store or {}).items():
+                for answer in answers if isinstance(answers, list) else [answers]:
+                    items.append(_RecallItem(text=f"Q: {question}\nA: {answer}", confidence=0.6))
+        except Exception:
+            pass
+        # 源 2：会话历史
+        if self.session:
+            try:
+                for sid in self.session.list_sessions():
+                    for turn in self.session.get_history(sid, n=20):
+                        items.append(_RecallItem(
+                            text=f"U: {turn.user_input}\nA: {turn.bot_reply}",
+                            confidence=0.5,
+                            created_at=datetime.fromtimestamp(turn.timestamp, tz=timezone.utc).isoformat(),
+                        ))
+            except Exception:
+                pass
+        if not items:
+            return ""
+        hits = recall(items, message, limit=int(self.config.get("memory.recall_limit", 5) or 5))
+        self.last_memory_hits = [h.to_dict() for h in hits if h.relevance > 0 or h.score > 0.5]
+        block = build_context_block(hits)
+        return block
+
     def respond(self, message: str, session_id: Optional[str] = None) -> str:
         """处理用户输入，返回回复。
 
@@ -157,7 +204,10 @@ class AICore:
                 history = None
                 if session_id and self.session:
                     history = self.session.get_history(session_id)
-                reply = self.llm_responder.respond(message, history=history)
+                memory_block = self._recall_block(message)
+                reply = self.llm_responder.respond(
+                    message, history=history, memory_block=memory_block
+                )
                 self.logger.debug("LLM 主路径命中：%s...", message[:30])
             except LLMUnavailable as exc:
                 self._degraded = True

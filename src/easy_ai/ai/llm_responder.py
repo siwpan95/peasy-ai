@@ -29,12 +29,17 @@ class LLMBackedResponder:
     max_tokens: int = 512
     enabled: bool = True
 
-    def respond(self, message: str, *, history: Optional[Sequence[Any]] = None) -> str:
+    def respond(self, message: str, *, history: Optional[Sequence[Any]] = None,
+                memory_block: str = "") -> str:
         if not self.enabled:
             raise LLMUnavailable("features.llm 未启用")
         messages: list[Message] = []
         if self.system_prompt:
             messages.append(Message(role="system", content=self.system_prompt))
+        if memory_block.strip():
+            # P1-3：召回记忆注入 system 之后、历史之前——既不污染系统指令，
+            # 又让模型在生成前看到；trace 侧由调用方记录 memory_hits。
+            messages.append(Message(role="system", content=memory_block.strip()))
         for item in (history or []):
             # 兼容 Session Turn（user_input/bot_reply）与通用 Message（role/content）
             user = getattr(item, "user_input", None)

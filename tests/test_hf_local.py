@@ -146,6 +146,91 @@ class TestDtypeParamFallback(unittest.TestCase):
         self.assertEqual(factory.calls, [{"torch_dtype": None}])
 
 
+class TestPromptMode(unittest.TestCase):
+    """Base / Instruct 分流：plain 只取最后 user 内容，chat 走模板。"""
+
+    def test_default_is_auto(self):
+        provider = create_provider("hf_local", {})
+        self.assertEqual(provider.prompt_mode, "auto")
+
+    def test_invalid_mode_falls_back_to_auto(self):
+        provider = create_provider("hf_local", {"prompt_mode": "no_such"})
+        self.assertEqual(provider.prompt_mode, "auto")
+
+    def _provider_with_fake_tokenizer(self, mode):
+        provider = HFLocalProvider({"model_dir": "/tmp/x", "prompt_mode": mode})
+
+        class _Tok:
+            def apply_chat_template(self, chats, tokenize=False, add_generation_prompt=True):
+                return "<|im_start|>" + chats[-1]["content"]
+
+        provider._tokenizer = _Tok()
+        return provider
+
+    def test_plain_uses_last_user_content_only(self):
+        provider = self._provider_with_fake_tokenizer("plain")
+        req = ChatRequest(messages=[
+            Message(role="system", content="规则"),
+            Message(role="user", content="1+1="),
+            Message(role="assistant", content="2"),
+            Message(role="user", content="2+2="),
+        ])
+        self.assertEqual(provider._build_prompt(req.messages), "2+2=")
+
+    def test_chat_still_uses_template(self):
+        provider = self._provider_with_fake_tokenizer("chat")
+        req = ChatRequest(messages=[Message(role="user", content="hi")])
+        self.assertEqual(provider._build_prompt(req.messages), "<|im_start|>hi")
+
+    def test_plain_no_user_message(self):
+        provider = self._provider_with_fake_tokenizer("plain")
+        self.assertEqual(provider._build_prompt([Message(role="system", content="x")]), "")
+
+
+class TestRepoResolution(unittest.TestCase):
+    def test_repo_from_cache_when_no_model_dir(self):
+        import os
+        import tempfile
+
+        from easy_ai.models.cache import ENV_HF_HOME
+
+        with tempfile.TemporaryDirectory() as tmp:
+            snap = Path(tmp) / "models--acme--TinyLM" / "snapshots" / "r1"
+            snap.mkdir(parents=True)
+            (snap / "config.json").write_text('{"model_type":"qwen2"}', encoding="utf-8")
+            (snap / "tokenizer.json").write_text("{}", encoding="utf-8")
+            (snap / "model.safetensors").write_bytes(b"x" * 32)
+            saved = os.environ.get(ENV_HF_HOME)
+            os.environ[ENV_HF_HOME] = tmp
+            try:
+                provider = create_provider("hf_local", {"repo": "acme/TinyLM"})
+                self.assertEqual(provider.model_dir, str(snap))
+                self.assertTrue(provider.available())
+            finally:
+                if saved is None:
+                    os.environ.pop(ENV_HF_HOME, None)
+                else:
+                    os.environ[ENV_HF_HOME] = saved
+
+    def test_missing_repo_stays_unconfigured(self):
+        import os
+        import tempfile
+
+        from easy_ai.models.cache import ENV_HF_HOME
+
+        saved = os.environ.get(ENV_HF_HOME)
+        os.environ[ENV_HF_HOME] = tempfile.mkdtemp()
+        try:
+            provider = create_provider("hf_local", {"repo": "nobody/NoSuchModel"})
+            self.assertEqual(provider.model_dir, "")
+            self.assertFalse(provider.available())
+        finally:
+            if saved is None:
+                os.environ.pop(ENV_HF_HOME, None)
+            else:
+                os.environ[ENV_HF_HOME] = saved
+
+
 class TestTruncateAtStop(unittest.TestCase):
     def test_no_stops(self):
         text, hit = truncate_at_stop("abc", None)

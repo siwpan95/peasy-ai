@@ -64,12 +64,13 @@ def add_subparsers(subparsers) -> None:
     p_config.set_defaults(_peasy_handler="config")
 
     # model
-    p_model = subparsers.add_parser("model", help="模型层：列表 / 探测 / 对话")
+    p_model = subparsers.add_parser("model", help="模型层：列表 / 探测 / 对话 / 本地缓存台账")
     model_sub = p_model.add_subparsers(dest="model_cmd")
     for name, help_text in (
         ("list", "列出配置的 provider 与能力"),
         ("probe", "探测 provider 可用性"),
         ("chat", "向指定 provider 发一条消息"),
+        ("cache", "扫描本地 HF / ModelScope 模型缓存（只读）"),
     ):
         child = model_sub.add_parser(name, help=help_text)
         _add_config_option(child)
@@ -78,6 +79,10 @@ def add_subparsers(subparsers) -> None:
         if name == "probe":
             child.add_argument("name", nargs="?", default=None, help="provider 名称（默认全部已启用）")
             child.add_argument("--live", action="store_true", help="实际发一条短消息")
+        if name == "cache":
+            child.add_argument("--json", action="store_true", help="输出完整 JSON 台账")
+            child.add_argument("--ready-only", action="store_true", help="只列就绪（无 .incomplete）的快照")
+            child.add_argument("--repo", default=None, help="只看指定 repo id（大小写不敏感）")
         if name == "chat":
             child.add_argument("--provider", default=None, help="provider 名称（默认按路由策略）")
             child.add_argument("--message", default="你好", help="用户消息")
@@ -633,8 +638,32 @@ def _cmd_model(args: argparse.Namespace) -> bool:
     from ..models import ChatRequest, Message, ModelRouter
 
     if not getattr(args, "model_cmd", None):
-        print("用法：peasy-ai model {list|probe|chat}")
+        print("用法：peasy-ai model {list|probe|chat|cache}")
         raise SystemExit(2)
+
+    if args.model_cmd == "cache":
+        from ..models.cache import default_roots, discover
+
+        rows = discover()
+        if getattr(args, "repo", None):
+            rows = [r for r in rows if r.repo.lower() == args.repo.lower()]
+        if getattr(args, "ready_only", False):
+            rows = [r for r in rows if r.ready]
+        if getattr(args, "json", False):
+            print(json.dumps([r.to_dict() for r in rows], ensure_ascii=False, indent=2))
+            return True
+        print(f"{'来源':11} {'repo':38} {'快照':12} {'类型':12} {'就绪':4} 体积")
+        for row in rows:
+            print(
+                f"{row.source:11} {row.repo[:38]:38} {row.snapshot[:12]:12} "
+                f"{row.kind:12} {'yes' if row.ready else 'NO':4} "
+                f"{row.size_bytes / 1024 / 1024:.0f}MB"
+            )
+            if row.incomplete:
+                print(f"    ! {len(row.incomplete)} 个 .incomplete 残留")
+        if not rows:
+            print(f"(空；探测根={[str(p) for _, p in default_roots()]})")
+        return True
 
     config = Config.load(args.config)
     router = ModelRouter(config)

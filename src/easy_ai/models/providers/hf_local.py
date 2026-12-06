@@ -7,10 +7,14 @@
 - **不烤盘符**：``model_dir`` 来自配置或环境变量 ``PEASY_HF_MODEL_DIR``，代码不写本机路径；
 - **能力面诚实**：不提供 embed / rerank / tools，``capabilities`` 如实上报；
 - **流式**：优先 ``TextIteratorStreamer``（transformers >= 4.26），缺失时退化为
-  单段伪流式，不假装逐 token。
+  单段伪流式，不假装逐 token；
+- **Base / Instruct 分开对待**：Instruct 走 chat template；Base 权重即使带
+  ``chat_template`` 也不是对话模型，套模板会生成乱文（本机 Qwen2.5-0.5B 实测），
+  ``prompt_mode=plain`` 时只把最后一条 user 内容当续写前缀。
 
 典型用途：加载 ModelScope/HuggingFace 下载到本地的模型目录
-（如 Qwen2.5-0.5B-Instruct 快照：``config.json`` + ``model.safetensors`` + tokenizer）。
+（如 Qwen2.5-0.5B-Instruct 快照：``config.json`` + ``model.safetensors`` + tokenizer），
+或通过 ``repo`` 从本地缓存自动解析就绪快照。
 
 配置示例（config v2 ``models.providers.<name>``）::
 
@@ -18,6 +22,8 @@
       "type": "hf_local",
       "enabled": true,
       "model_dir": "（本地 HF 模型目录；也可用环境变量 PEASY_HF_MODEL_DIR）",
+      "repo": "（可选，缓存里的 repo id；model_dir 为空时自动解析）",
+      "prompt_mode": "auto",
       "device": "auto",
       "dtype": "auto",
       "max_new_tokens": 256,
@@ -70,6 +76,17 @@ class HFLocalProvider:
         self.model_dir = str(
             self.config.get("model_dir") or os.environ.get(ENV_MODEL_DIR) or ""
         ).strip()
+        # model_dir 未给时，尝试用 repo 从本地缓存解析（HF / ModelScope 双来源）
+        self.repo = str(self.config.get("repo") or "").strip()
+        if not self.model_dir and self.repo:
+            from ..cache import resolve_cached_model
+
+            found = resolve_cached_model(self.repo, kind="causal_lm")
+            if found is not None:
+                self.model_dir = str(found)
+        self.prompt_mode = str(self.config.get("prompt_mode", "auto")).lower()
+        if self.prompt_mode not in ("auto", "chat", "plain"):
+            self.prompt_mode = "auto"
         self.device = str(self.config.get("device", "auto")).lower()
         self.dtype_name = str(self.config.get("dtype", "auto")).lower()
         self.max_new_tokens = int(self.config.get("max_new_tokens", 256))
@@ -116,10 +133,13 @@ class HFLocalProvider:
             if self._loaded:
                 return
             if not self.available():
+                hint = (
+                    f"配置 models.providers.*.model_dir 或环境变量 {ENV_MODEL_DIR}；"
+                    "也可填 repo（从本地 HF/ModelScope 缓存自动解析）"
+                )
                 raise ProviderError(
-                    "hf_local 未就绪：model_dir 未配置或目录缺 config.json"
-                    f"（配置 models.providers.*.model_dir 或环境变量 {ENV_MODEL_DIR}）",
-                    details={"model_dir": self.model_dir or None},
+                    f"hf_local 未就绪：model_dir 未配置或目录缺 config.json（{hint}）",
+                    details={"model_dir": self.model_dir or None, "repo": self.repo or None},
                 )
             try:
                 import torch
@@ -166,6 +186,13 @@ class HFLocalProvider:
             for m in messages
             if m.role in ("system", "user", "assistant")
         ]
+        if self.prompt_mode == "plain":
+            # Base 权重不是对话模型：即使 tokenizer 带 chat_template，套模板也会
+            # 生成「继续出题」式乱文。只取最后一条 user 内容当续写前缀。
+            for m in reversed(messages):
+                if m.role == "user":
+                    return m.content
+            return ""
         try:
             return self._tokenizer.apply_chat_template(
                 chats, tokenize=False, add_generation_prompt=True

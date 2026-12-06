@@ -22,3 +22,13 @@
   即可，见 `docs/MODEL-USAGE-GUIDE.md` §2）；
 - 模型 / 数据集来源记录时标注「HF / ModelScope」二选一；
 - 国内下载优先 ModelScope（比 HF 稳），远端生态优先 HF。
+
+## 三、1.16.0 本地缓存接入（2026-12-06）
+
+- `peasy-ai model cache`：只读扫描 `<HF_HOME>/hub` 与 `<MODELSCOPE_CACHE>/models`，
+  逐快照输出 repo / 类型 / 体积 / `.incomplete` 残留 / `ready`；不烤盘符。
+  〔本机 @SIWPAN 时点〕PDF-Extract-Kit-1.0 缓存 43 个残留 → `ready=false`。
+- `hf_local` 新增 `repo`（缓存中 repo id，自动解析就绪快照）与 `prompt_mode`。
+  **Base 权重必须 `plain`**：本机 `qwen/Qwen2.5-0.5B`（Base，tokenizer 带模板）
+  套 chat template 实测把「1+1=几？」续写成新题；`plain` 下「1+1=」→ `2，2+2=4，…`。
+- 跨仓口径：来源只写 HF / ModelScope 二选一；带数值的实测均标 @SIWPAN 时点。

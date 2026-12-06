@@ -11,6 +11,33 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.16.0] - 2026-12-06（本地模型缓存台账 + Base 模型 plain 模式）
+
+### 新增
+
+- `models/cache.py`：纯标准库缓存发现模块，扫 HF（`<HF_HOME>/hub`）与
+  ModelScope（`<MODELSCOPE_CACHE>/models`）双来源，逐快照输出 repo / 类型 /
+  体积 / `.incomplete` 残留 / `ready`，不烤盘符。
+- CLI `peasy-ai model cache [--json] [--ready-only] [--repo X]`（只读台账）。
+- `hf_local` 配置新增 `repo`（缓存中 repo id，`model_dir` 为空时自动解析就绪快照）
+  与 `prompt_mode`（`auto` / `chat` / `plain`）。
+
+### 修正
+
+- **Base 权重不得套 chat template**：本机缓存 `qwen/Qwen2.5-0.5B`（Base，但 tokenizer
+  带 chat_template）实测套模板会把「1+1=几？」续写成一串新的出题（`2+2=几？…`）；
+  `prompt_mode=plain` 只取最后一条 user 内容作续写前缀，同环境实测「1+1=」→
+  `2，2+2=4，…`。README/模型指南此前「Instruct 即装即用」的口径按本条更正。
+  〔本机 @SIWPAN 2026-12-06 时点实测，换机/换权重复测〕
+- 探测器把 `*.incomplete` 残留计入不可就绪：本机 PDF-Extract-Kit-1.0 缓存
+  〔@SIWPAN 时点〕16721MB / 43 个残留 → `ready=false`，不会被误判为可用。
+
+### 测试
+
+- 新增 `tests/test_model_cache.py`（11 项：双来源扫描 / 完整度 / repo 解析 /
+  JSON 序列化 / CLI）与 `tests/test_hf_local.py` 的 `prompt_mode`/`repo` 用例；
+  相关子集 35 passed + 1 skipped（本机 E:\Python314，禁用 hydra 插件自动加载）。
+
 ## [1.15.0] - 2026-12-06（hf_local：本地 HF 权重 provider）
 
 ### 新增

@@ -171,5 +171,5 @@
     "难": 159,
     "项": 160
   },
-  "vectorizer_dim": 128
+  "vectorizer_dim": 256
 }

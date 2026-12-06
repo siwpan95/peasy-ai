@@ -113,4 +113,89 @@ def cohen_kappa(judge_labels: Sequence[str], human_labels: Sequence[str]) -> flo
     return round((observed - expected) / (1 - expected), 4)
 
 
-__all__ = ["CallableJudge", "ContainsJudge", "Judge", "JudgeVerdict", "KeywordJudge", "agreement", "cohen_kappa"]
+class CalibratedJudge(Judge):
+    """金标校准层（P0-4，2026-12-06）：包装任意 judge，输出敏感性/特异性 + Rogan-Gladen 校正分。
+
+    纪律（承接《AI能力缺口评估与改造路线》P0-4）：
+    - 只在金标上计算，金标必须非同源人工标注；没有金标时 `calibrate()` 直接拒绝；
+    - Rogan-Gladen 校正：真实患病率 = (观测阳性率 + 特异性 - 1) / (敏感性 + 特异性 - 1)；
+      分母 ≤ 0 时不可用，返回 None 而不是造数；
+    - 95% CI 用 Wilson 区间（小样本 n=16 时比正态近似可靠）。
+
+    用法：
+        j = CalibratedJudge(KeywordJudge(["好"], ["坏"]))
+        report = j.calibrate(cases, human_labels)   # cases 顺序需与 human_labels 对齐
+    """
+    name = "calibrated"
+
+    def __init__(self, inner: Judge) -> None:
+        self.inner = inner
+        self._stats: Dict[str, Any] = {}
+
+    def judge(self, case: EvalCase, output: str) -> JudgeVerdict:
+        return self.inner.judge(case, output)
+
+    @staticmethod
+    def _wilson(hits: int, n: int, z: float = 1.96) -> List[float]:
+        if n == 0:
+            return [0.0, 0.0]
+        p = hits / n
+        denom = 1 + z * z / n
+        centre = (p + z * z / (2 * n)) / denom
+        margin = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / denom
+        return [round(max(0.0, centre - margin), 4), round(min(1.0, centre + margin), 4)]
+
+    def calibrate(self, cases: Sequence[EvalCase], outputs: Sequence[str],
+                  human_labels: Sequence[str]) -> Dict[str, Any]:
+        """按人工标签校准；判官 label='good' 视为阳性。
+
+        - outputs：被评测系统对每条 case 的真实输出（不是 case.expected 标准答案）；
+        - human_labels：独立标注者对 outputs 的 good/bad 判定（非同源）。
+        """
+        n = len(cases)
+        if n == 0 or not (n == len(outputs) == len(human_labels)):
+            raise ValueError("CalibratedJudge 需要非空且等长的 cases / outputs / human_labels（非同源金标）")
+        tp = fp = tn = fn_ = 0
+        for case, output, human in zip(cases, outputs, human_labels):
+            predicted = self.judge(case, output).label == "good"
+            actual = human == "good"
+            if predicted and actual: tp += 1
+            elif predicted and not actual: fp += 1
+            elif not predicted and actual: fn_ += 1
+            else: tn += 1
+        n_pos, n_neg = tp + fn_, tn + fp
+        sensitivity = tp / n_pos if n_pos else 0.0
+        specificity = tn / n_neg if n_neg else 0.0
+        observed = (tp + fp) / n
+        denom = sensitivity + specificity - 1
+        corrected = ((observed + specificity - 1) / denom) if denom > 0 else None
+        kappa = cohen_kappa(
+            [self.judge(c, o).label for c, o in zip(cases, outputs)],
+            list(human_labels),
+        )
+        # 误杀率 = good 样本里被判 bad 的比例（fn / n_pos），行业口径 ≤ 5%
+        false_kill = fn_ / n_pos if n_pos else 0.0
+        self._stats = {
+            "n": n,
+            "tp": tp, "fp": fp, "tn": tn, "fn": fn_,
+            "sensitivity": round(sensitivity, 4),
+            "sensitivity_ci95": self._wilson(tp, n_pos),
+            "specificity": round(specificity, 4),
+            "specificity_ci95": self._wilson(tn, n_neg),
+            "observed_positive": round(observed, 4),
+            "rogan_gladen_corrected": round(corrected, 4) if corrected is not None else None,
+            "cohen_kappa": kappa,
+            "false_kill_rate": round(false_kill, 4),
+            "passed": bool(
+                n >= 300 and sensitivity >= 0.85 and specificity >= 0.85
+                and kappa >= 0.7 and false_kill <= 0.05
+            ),
+            "note": "金标必须非同源人工标注（目标 300 条）；n<300 时 passed 永远为 false，防小样本假通过",
+        }
+        return self._stats
+
+
+__all__ = [
+    "CallableJudge", "CalibratedJudge", "ContainsJudge", "Judge", "JudgeVerdict",
+    "KeywordJudge", "agreement", "cohen_kappa",
+]

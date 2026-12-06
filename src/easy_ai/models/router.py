@@ -149,7 +149,7 @@ class ModelRouter:
                 _log.warning("provider 配置不是对象，跳过：%s", name)
                 continue
             resolved = dict(cfg)
-            for key in ("base_url", "api_key", "model", "embedding_model"):
+            for key in ("base_url", "api_key", "model", "embedding_model", "model_dir"):
                 if isinstance(resolved.get(key), str):
                     resolved[key] = Config.resolve_secret(resolved[key])
             type_name = str(resolved.get("type", ""))

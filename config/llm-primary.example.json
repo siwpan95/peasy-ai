@@ -1,0 +1,57 @@
+{
+  "schema_version": "2.0",
+  "features": {
+    "llm": true,
+    "tools": false,
+    "rag": false,
+    "telemetry": true
+  },
+  "models": {
+    "default": "hf-4b",
+    "router": {
+      "strategy": "quality_first",
+      "fallback": ["local-tiny"],
+      "fallback_on_error": true,
+      "budget": {"max_tokens_per_turn": 2048, "max_cost_per_day": 0.0},
+      "failure_threshold": 3,
+      "cooldown_s": 60
+    },
+    "providers": {
+      "local-tiny": {"type": "local_tiny", "enabled": true, "model": "local-tiny"},
+      "hf-4b": {
+        "type": "hf_local",
+        "enabled": true,
+        "model": "Qwen3-4B-Instruct-2507",
+        "mode": "chat",
+        "model_dir": "${env:PEASY_HF_MODEL_DIR}",
+        "device": "auto",
+        "dtype": "float16",
+        "max_new_tokens": 512,
+        "quality": 85,
+        "latency_ms": 5000
+      },
+      "hf-embed": {
+        "type": "hf_local",
+        "enabled": true,
+        "model": "Qwen3-Embedding-0.6B",
+        "mode": "embed",
+        "model_dir": "${env:PEASY_HF_EMBED_DIR}",
+        "device": "auto",
+        "dtype": "float16"
+      },
+      "hf-rerank": {
+        "type": "hf_local",
+        "enabled": true,
+        "model": "Qwen3-Reranker-0.6B",
+        "mode": "rerank",
+        "model_dir": "${env:PEASY_HF_RERANK_DIR}",
+        "device": "auto",
+        "dtype": "float16"
+      }
+    },
+    "llm_responder": {
+      "system_prompt": "你是七仓协同开发助手，回答简洁、先结论后展开。",
+      "max_tokens": 512
+    }
+  }
+}

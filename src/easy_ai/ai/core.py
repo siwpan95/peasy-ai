@@ -104,6 +104,15 @@ class AICore:
         self.session = SessionManager() if enable_session else None
         self.intent_clf = IntentClassifier() if enable_intent else None
 
+        # 阶段 1：LLM 主链路（features.llm=true 才启用；默认 None 保持 1.x 行为）
+        try:
+            from .llm_responder import build_responder
+            self.llm_responder = build_responder(self.config)
+        except Exception as exc:  # 配置异常不应让 AICore 起不来
+            self.logger.warning("LLM responder 装配失败（降级为规则链）：%s", exc)
+            self.llm_responder = None
+        self._degraded = False
+
         # 响应缓存
         self._cache = cache if cache is not None else NoCache()
 
@@ -139,6 +148,32 @@ class AICore:
         context = None
         if session_id and self.session:
             context = self.session.get_context(session_id)
+
+        # 阶段 1：LLM 优先（features.llm=true）。失败一律回落规则链并标 degraded。
+        self._degraded = False
+        if self.llm_responder is not None:
+            from .llm_responder import LLMUnavailable
+            try:
+                history = None
+                if session_id and self.session:
+                    history = self.session.get_history(session_id)
+                reply = self.llm_responder.respond(message, history=history)
+                self.logger.debug("LLM 主路径命中：%s...", message[:30])
+            except LLMUnavailable as exc:
+                self._degraded = True
+                self.logger.warning("LLM 降级为规则链：%s", exc)
+                reply = None
+            if reply is not None:
+                if session_id is None:
+                    self._cache.put(message.strip(), reply)
+                if session_id:
+                    if self.session:
+                        self.session.record(session_id, message, reply)
+                    if self.memory_path:
+                        self.memory.save_session(
+                            session_id, self.session.get_history(session_id)
+                        )
+                return reply
 
         try:
             reply = self.pipeline.process(message, session_context=context,
@@ -177,6 +212,21 @@ class AICore:
         context = None
         if session_id and self.session:
             context = self.session.get_context(session_id)
+
+        # 阶段 1：LLM 优先；返回 PipelineResult 兼容既有协议
+        if self.llm_responder is not None:
+            from .llm_responder import LLMUnavailable
+            try:
+                from .pipeline import PipelineResult
+                history = self.session.get_history(session_id) if session_id and self.session else None
+                text = self.llm_responder.respond(message, history=history)
+                result = PipelineResult(reply=text, source="llm", confidence=1.0)
+                self._degraded = False
+                if session_id and self.session:
+                    self.session.record(session_id, message, text)
+                return result
+            except LLMUnavailable:
+                self._degraded = True
 
         try:
             result = self.pipeline.process_with_detail(message, session_context=context)

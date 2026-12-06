@@ -1,0 +1,138 @@
+"""hf_local provider：注册、配置解析、目录有效性、缺依赖降级、stop 截断。"""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from easy_ai.kernel import ProviderError
+from easy_ai.models import ChatRequest, Message
+from easy_ai.models.providers import create_provider
+from easy_ai.models.providers.hf_local import ENV_MODEL_DIR, HFLocalProvider, truncate_at_stop
+from easy_ai.models.providers import PROVIDERS
+
+
+def _make_model_dir(tmp: str) -> str:
+    root = Path(tmp) / "qwen-mini"
+    root.mkdir()
+    (root / "config.json").write_text(
+        '{"model_type":"qwen2","max_position_embeddings":32768}', encoding="utf-8"
+    )
+    return str(root)
+
+
+class TestRegistration(unittest.TestCase):
+    def test_registered(self):
+        self.assertIn("hf_local", PROVIDERS)
+        self.assertIs(PROVIDERS["hf_local"], HFLocalProvider)
+
+    def test_create_provider(self):
+        provider = create_provider("hf_local", {})
+        self.assertIsInstance(provider, HFLocalProvider)
+
+    def test_unknown_type_lists_hf_local(self):
+        with self.assertRaises(Exception) as ctx:
+            create_provider("no_such", {})
+        self.assertIn("hf_local", str(ctx.exception))
+
+
+class TestConfig(unittest.TestCase):
+    def test_model_dir_from_config(self):
+        provider = create_provider("hf_local", {"model_dir": "/tmp/any"})
+        self.assertEqual(provider.model_dir, "/tmp/any")
+
+    def test_model_dir_from_env(self):
+        old = ENV_MODEL_DIR in __import__("os").environ
+        import os
+
+        saved = os.environ.get(ENV_MODEL_DIR)
+        try:
+            os.environ[ENV_MODEL_DIR] = "/tmp/from-env"
+            provider = create_provider("hf_local", {})
+            self.assertEqual(provider.model_dir, "/tmp/from-env")
+        finally:
+            if old and saved is not None:
+                os.environ[ENV_MODEL_DIR] = saved
+            else:
+                os.environ.pop(ENV_MODEL_DIR, None)
+
+    def test_defaults(self):
+        provider = create_provider("hf_local", {})
+        self.assertEqual(provider.device, "auto")
+        self.assertEqual(provider.dtype_name, "auto")
+        self.assertEqual(provider.max_new_tokens, 256)
+        self.assertFalse(provider.trust_remote_code)
+
+
+class TestAvailability(unittest.TestCase):
+    def test_unconfigured_not_available(self):
+        provider = create_provider("hf_local", {})
+        self.assertFalse(provider.available())
+
+    def test_dir_without_config_not_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = create_provider("hf_local", {"model_dir": tmp})
+            self.assertFalse(provider.available())
+
+    def test_valid_dir_available_and_context_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = _make_model_dir(tmp)
+            provider = create_provider("hf_local", {"model_dir": model_dir})
+            self.assertTrue(provider.available())
+            caps = provider.capabilities()
+            self.assertEqual(caps.context_window, 32768)
+            self.assertFalse(caps.tools)
+            self.assertFalse(caps.embeddings)
+
+    def test_chat_without_transformers_raises_with_hint(self):
+        """缺 transformers 时 chat 报 ProviderError 并指向安装命令（本测试环境无 transformers）。"""
+        try:
+            import transformers  # noqa: F401
+
+            self.skipTest("环境装了 transformers，降级路径不可测")
+        except ImportError:
+            pass
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = _make_model_dir(tmp)
+            provider = create_provider("hf_local", {"model_dir": model_dir})
+            req = ChatRequest(messages=[Message(role="user", content="你好")])
+            with self.assertRaises(ProviderError) as ctx:
+                provider.chat(req)
+            self.assertIn("peasy-ai[hf]", str(ctx.exception))
+
+    def test_chat_unconfigured_raises(self):
+        provider = create_provider("hf_local", {})
+        req = ChatRequest(messages=[Message(role="user", content="你好")])
+        with self.assertRaises(ProviderError):
+            provider.chat(req)
+
+    def test_embed_rerank_refused(self):
+        provider = create_provider("hf_local", {})
+        with self.assertRaises(ProviderError):
+            provider.embed(["a"])
+        with self.assertRaises(ProviderError):
+            provider.rerank("q", ["d"])
+
+
+class TestTruncateAtStop(unittest.TestCase):
+    def test_no_stops(self):
+        text, hit = truncate_at_stop("abc", None)
+        self.assertEqual((text, hit), ("abc", False))
+
+    def test_cut_at_first_stop(self):
+        text, hit = truncate_at_stop("答案。<|end|>后续", ["<|end|>"])
+        self.assertEqual((text, hit), ("答案。", True))
+
+    def test_earliest_stop_wins(self):
+        text, hit = truncate_at_stop("xabbb", ["bbb", "ab"])
+        self.assertEqual((text, hit), ("x", True))
+
+    def test_miss(self):
+        text, hit = truncate_at_stop("hello", ["bye"])
+        self.assertEqual((text, hit), ("hello", False))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,7 @@
 | 已落地 | 说明 |
 |---|---|
 | 内核 | 契约、注册表、容器、事件、配置、开关、生命周期、版本 |
-| 模型层 | `mock` / `local-tiny` / `openai_compat` / `ollama`；路由、回退、熔断、预算、结构化输出 |
+| 模型层 | `mock` / `local-tiny` / `openai_compat` / `ollama` / `hf_local`（本地 HF 权重，transformers 可选）；路由、回退、熔断、预算、结构化输出 |
 | 记忆层 | 工作 / 会话 / 情景 / 语义 / 程序 / 画像；JSON / SQLite 后端；巩固、导出、删除、旧数据迁移 |
 | 知识层 | 目录/文件摄取、标题切块、BM25、SQLite FTS5、RRF 混合、引用；增量构建 |
 | 行动层 | 5 个内置工具（时间/数学/骰子/只读文件/HTTP GET）；风险分级权限、路径沙箱、参数绑定审批令牌（防重放）、审计；MCP 客户端与服务端（2026-07-28 无状态 + 握手兼容） |
@@ -53,7 +53,9 @@ peasy-ai serve --port 8765          # OpenAI 兼容：base_url=http://127.0.0.1:
 > 工具、MCP、编排、telemetry 默认关闭：把 `tools.enabled` / `mcp.enabled` / `features.graph` / `features.telemetry` 设为 `true` 才可用；
 > `net` 及以上风险默认需要审批令牌（`peasy-ai tool approve`）。
 
-架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，阶段路线见 [PLAN.md](PLAN.md) §16。
+架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，阶段路线见 [PLAN.md](PLAN.md) §16；
+上手手册：[AI 开发指南](docs/AI-DEV-GUIDE.md)（框架上开发）与
+[模型使用指南](docs/MODEL-USAGE-GUIDE.md)（五种 provider、本地 HF 权重接入）。
 
 [![PyPI version](https://img.shields.io/pypi/v/peasy-ai)](https://pypi.org/project/peasy-ai/)
 [![Python versions](https://img.shields.io/pypi/pyversions/peasy-ai)](https://pypi.org/project/peasy-ai/)

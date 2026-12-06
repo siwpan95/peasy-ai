@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, Optional
 
+from .hf_local import HFLocalProvider
 from .local_tiny import LocalTinyProvider
 from .mock import MockProvider
 from .ollama import OllamaProvider
@@ -13,6 +14,7 @@ PROVIDERS: Dict[str, Callable[..., Any]] = {
     "local_tiny": LocalTinyProvider,
     "openai_compat": OpenAICompatProvider,
     "ollama": OllamaProvider,
+    "hf_local": HFLocalProvider,
 }
 
 
@@ -29,6 +31,7 @@ def create_provider(type_name: str, config: Optional[dict] = None):
 
 
 __all__ = [
+    "HFLocalProvider",
     "LocalTinyProvider",
     "MockProvider",
     "OllamaProvider",

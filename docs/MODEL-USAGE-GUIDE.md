@@ -1,0 +1,119 @@
+# 模型使用指南（把模型接进来、跑起来）
+
+> 面向：用 peasy-ai 跑模型的使用者。开发扩展见 [AI-DEV-GUIDE.md](AI-DEV-GUIDE.md)。
+> 本文不写本机绝对路径：模型目录一律用环境变量或配置传入。
+> 文中「实测」均标注时点，换机 / 换版后以现场复跑为准。
+
+## 1. 五种 provider 怎么选
+
+| provider | 形态 | 依赖 | 适用 | 不适用 |
+|---|---|---|---|---|
+| `mock` | 本地假模型 | 无 | 测试、CI | 任何真实输出 |
+| `local_tiny` | 进程内 AICore（规则/记忆/马尔科夫/TextCNN） | 核心零依赖 | 离线兜底、轻量闲聊 | 认真生成 |
+| `hf_local` | 进程内 HF 权重推理 | transformers + torch（可选 `[hf]` extra） | 本地 HF 目录（如 Qwen2.5-0.5B-Instruct），即装即用 | 嵌入 / 重排 / 工具调用 |
+| `ollama` | HTTP 调本机 ollama 服务 | 本机装有 ollama | 中大模型（qwen3:8b 等）、要嵌入 | 无 ollama 环境 |
+| `openai_compat` | HTTP 调 OpenAI 兼容端点 | 网络 / API key | 远端大模型、自建服务（含 `peasy-ai serve` 自环） | 离线场景 |
+
+路由层支持按成本 / 质量 / 延迟自动选 + 回退 + 熔断 + 预算（`models.router` 节点）。
+
+## 2. hf_local：加载本地 HF 权重目录（1.15.0 起）
+
+### 2.1 三步接入
+
+```bash
+# 1) 装可选依赖（一次性；体积大，不并入 [all]）
+pip install 'peasy-ai[hf]'
+
+# 2) 指定模型目录：环境变量或配置，二选一
+#    ModelScope/HuggingFace 缓存的快照目录都行，只要里面有 config.json + *.safetensors + tokenizer
+export PEASY_HF_MODEL_DIR="<本地 HF 模型目录>"
+
+# 3) 对话
+peasy-ai model probe hf_local
+peasy-ai model chat --provider hf_local "用一句话介绍你自己"
+```
+
+配置写法（config v2，`models.providers` 节点）：
+
+```json
+{
+  "models": {
+    "providers": {
+      "qwen": {
+        "type": "hf_local",
+        "enabled": true,
+        "model_dir": "（也可留空，走 PEASY_HF_MODEL_DIR）",
+        "device": "auto",
+        "dtype": "auto",
+        "max_new_tokens": 256
+      }
+    }
+  }
+}
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `model_dir` | env `PEASY_HF_MODEL_DIR` | HF 格式目录，必须含 `config.json` |
+| `device` | `auto` | `auto`/`cpu`/`cuda`；auto 时有 CUDA 就上 |
+| `dtype` | `auto` | 可强制 `bfloat16`/`float16`/`float32` |
+| `max_new_tokens` | 256 | 单次生成上限（请求 `max_tokens` 可覆盖） |
+| `trust_remote_code` | false | 除非信得过模型作者，别开 |
+| `top_k` / `repetition_penalty` | 不设 | 透传给 generate（Qwen 官方推荐 top_k 20 / rep 1.1） |
+
+### 2.2 请求级参数
+
+`chat` 支持 `temperature` / `top_p` / `max_tokens` / `seed` / `stop`（stop 串生成后截断）。
+对话走模型的 chat template（Instruct 模型生效；裸底座退化逐行拼接）。
+
+### 2.3 实测口径（2026-12-06 @SIWPAN）
+
+| 项 | 结果 |
+|---|---|
+| tokenizer 兼容 | Qwen2.5-0.5B-Instruct 的 `tokenizer.json` 被 `quality.tokenizer.HFTokenizer` 直接加载，vocab 151643，中英编解码回环通过，**零改动** |
+| 缺 transformers 降级 | `chat()` 报 `ProviderError` 并提示 `pip install 'peasy-ai[hf]'`，核心零依赖功能不受影响（测试 `tests/test_hf_local.py` 16 项覆盖） |
+| 权重生成 | 本机未装 transformers/torch，`hf_local` 真生成待装 `[hf]` 后复跑——装完先跑 `peasy-ai model probe hf_local` 再当现役 |
+
+### 2.4 边界（如实）
+
+- 不提供 `embed` / `rerank` / 工具调用；嵌入走 `ollama` 或 `openai_compat`；
+- 943MB 级权重**永不进 git**（`.gitignore` 口径），换机重下或走 ModelScope 缓存；
+- 0.5B 级别模型生成质量有限：当「本地能跑的基线」，别跟远端大模型比文采。
+
+## 3. 让模型对上号：路由与现役
+
+```bash
+peasy-ai model list                    # 看全部 provider 与能力
+peasy-ai model probe <name>            # 探活
+peasy-ai model chat --provider <name>  # 指定 provider 对话
+peasy-ai config set models.default qwen   # 设现役（config v2）
+```
+
+回退链示例：`models.router.fallback = ["qwen", "local_tiny"]`——
+hf_local 挂了自动落 AICore，服务不中断。
+
+## 4. 把运行时当服务用
+
+```bash
+peasy-ai serve --host 127.0.0.1 --port 8765    # 需 features.server=true
+```
+
+- OpenAI 兼容端点：`/v1/chat/completions`（SSE 流式、断点续传）、`/v1/models`、`/v1/embeddings`；
+- 任何 OpenAI SDK / curl 皆可调：`base_url=http://127.0.0.1:8765/v1`；
+- 非回环地址无 token 拒绝启动（安全默认）。
+
+agent 侧消费（零依赖 urllib，见 README「作为 agent 的 AI 运行时」节）：
+
+```bash
+agent ai "hello" --model local-tiny
+agent tool call math_eval --args '{"expression":"12*12+1"}'
+```
+
+## 5. 质量判定模型（另一条路，别混）
+
+对话模型（生成式）与质量判定模型（判别式）是两路：
+
+- 质量模型由 ai-dacao 训练产出（金标 0.9062，2026-12-05 实测），落在训练仓
+  `output/models/peasy/`（gitignore，他机重训）；
+- 消费方式：`peasy-ai quality classify` / `quality train`，`quality.model_dir` 指向该目录；
+- 训练侧见 ai-dacao `docs/TRAINING-GUIDE.md`。

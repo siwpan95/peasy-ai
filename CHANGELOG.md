@@ -11,6 +11,33 @@
 > 2.2.0（`config_loader.py` / `config/default.json` / CHANGELOG / tag v2.2.0）两套值，
 > 首发时统一重置为 1.0.0，以 PyPI 发布序列为准。
 
+## [1.15.0] - 2026-12-06（hf_local：本地 HF 权重 provider）
+
+### 新增
+
+- `models/providers/hf_local.py`：`hf_local` provider，直接加载 HuggingFace 格式本地模型目录
+  （`config.json` + `model.safetensors` + tokenizer），首发对准 ModelScope 下载的
+  Qwen2.5-0.5B-Instruct 快照。
+  - `transformers`/`torch` 为**可选依赖**（`pip install 'peasy-ai[hf]'`）：缺失时
+    `available()` 仍按目录有效性判定，`chat()` 报 `ProviderError` 并给出安装提示，
+    不影响核心零依赖运行；
+  - `model_dir` 走配置 `models.providers.*.model_dir` 或环境变量 `PEASY_HF_MODEL_DIR`，不烤盘符；
+  - 对话走 `apply_chat_template`（Instruct 模型生效，裸底座退化逐行拼接）；流式优先
+    `TextIteratorStreamer`，旧版 transformers 退化为单段伪流式；支持 `temperature`/`top_p`/
+    `max_tokens`/`seed`/`stop`（stop 串后处理截断）；
+  - 能力面如实上报：tools / json_schema / embeddings / rerank 均 False，embed 与 rerank
+    调用即拒。
+- `pyproject.toml` 新增 extra `[hf]`（transformers + torch，体积大不并入 `[all]`）。
+- `quality.tokenizer.HFTokenizer` 实测可直接加载 Qwen2.5-0.5B-Instruct 的
+  `tokenizer.json`（vocab 151643，编解码回环通过），零改动复用 1.14.x 的 HF 词表实现。
+
+### 影响
+
+本地推理不再只能走 ollama（进程外）/ openai_compat（要起服务）：小模型（0.5B 级）
+可由运行时进程内直接吃 HF 权重目录，配合 ModelScope/HuggingFace 缓存即装即用。
+新增 16 项测试（注册 / 配置 / 目录有效性 / 缺依赖降级 / stop 截断），
+全量 506 passed + 5 subtests（2026-12-06 @SIWPAN 现场复跑口径）。
+
 ## [1.14.1] - 2026-12-05（added_tokens 纳入 HF 词表）
 
 ### 修复

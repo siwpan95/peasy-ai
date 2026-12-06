@@ -1,6 +1,9 @@
 # AI 增强方案（peasy-ai / ai-dacao × ModelScope，2026-12-06）
 
 > 承接 `MODELSCOPE-CANDIDATES-2026-12-06.md`（候选名单）与 `HANDOFF.md` 第二节（ModelScope 纳入口径）。
+> **拓扑口径**：体系已是**七仓协同开发**——govrule / agent / allin / allin-governance /
+> allin-PKM + **peasy-ai / ai-dacao**（本方案增强的两仓）。VM 名 `four-repo-dev` 是历史命名，
+> 不代表仓数；VM 内工作根 `C:\Users\dev\src\four-repo` 已纳入 7 仓。
 > 本方案把候选变成**分阶段落地路径**：每阶段 = 动作 + 改动文件 + 验收命令 + 风险。
 > 时点快照，动手前现场核对（模型页/版本号会漂）。
 
@@ -113,4 +116,26 @@ A1 SDK ──→ A2 embed/rerank ──→ A3 CMTEB 自证 ─┐
 C1 审校（独立） ──→ C2 NER（依赖 C2 自测）────┘
 ```
 
-*方案：WorkBuddy 会话 2026-12-06-10-17-28；判据与版本以本文件为准，快照条款见各节。*
+## 落地状态（2026-12-06 18:27 复核，@DESKTOP-8RSV60V）
+
+| 阶段 | 状态 | 证据 |
+|---|---|---|
+| A1 SDK | ✅ 完成 | `tools/fetch_model.py`（.bin/.safetensors 完整性判据）；5 个模型均经它下载 |
+| A2 hf_local embed/rerank | ✅ 完成 | commit `b0dfc21`；GPU 实测 embed 1024 维语义排序 / rerank P(yes) 排序正确；peasy-ai 全量 527 passed |
+| B1 4B 本地部署 | ✅ 完成 | RTX 3060 / G:\Python314；本地生成正确（383s 含加载）；见 ai-dacao 验收文档 |
+| B2 QLoRA 微调 | ⚠️ 管线完成、效果未验 | commit `6d51e09`；exit=0，loss 2.212→2.084，但 `max_length 2048` 滤后仅 12 条有效样本——**非效果结论** |
+| C1 审校 adapter | ✅ 完成 | commit `bac96fd`；50 例错字集 F1 0.833 / FP=0 |
+| C2 NER adapter | ⚠️ adapter 可用、域外失效 | 20 条小说域外 0/20 抽出——按判据**不入库管线** |
+| **A3 CMTEB 自证** | ❌ **未完成** | evalscope 未安装、C-MTEB 基准未跑；embed 正确性目前只有自造语义排序佐证，缺外部裁判 |
+| **C3 常驻评测** | ❌ **未完成** | 季度基线未建立；peasy-ai eval 与 evalscope 未对接 |
+
+### 未完成项与后续步骤（随方案一并记账）
+
+1. **A3 evalscope CMTEB 自证**：`pip install evalscope` → `evalscope mteb --model <Qwen3-Embedding-0.6B 本地目录> --tasks T2Retrieval,T2Reranking` → 与官方 CMTEB-R 数字 ±2% 对齐。用途：验证 A2 的 last-token 池化实现不是「自证式正确」。
+2. **C3 常驻评测基线**：CMTEB 全 35 任务季度跑；evalscope LLM 评测后端给 ai-dacao `eval` 当第二裁判（与自研 gold 分级互证）；结果 JSON 入 gitignored `artifacts/`，INDEX 登记计数。
+3. **B2 效果复验**（条件项）：`max_length 28672` + `loss_name long-ce` + 666 条全量配方需更大显存/量化策略；当前 12 条小样只证明管线可跑。
+4. **C2 NER 替换**（条件项）：换通用域 NER 或少量标注微调（ms-swift NER 样例现成）后重跑 20 条域外自测，再决定是否入库管线。
+
+---
+
+*方案：WorkBuddy 会话 2026-12-06-10-17-28；判据与版本以本文件为准，快照条款见各节。落地证据见 `ai-dacao/docs/ADAPTER-ACCEPTANCE-2026-12-06.md`。*

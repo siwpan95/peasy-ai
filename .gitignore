@@ -1,4 +1,4 @@
-﻿
+
 
 # 未跟踪产物/输出治理（2026-08-28）
 __pycache__/
@@ -20,7 +20,3 @@ data/textcnn_rerank_weights.json
 
 # peasy 运行时产物（trace / index / audit / checkpoint）
 .peasy/
-
-# 神经网络意图分类器产物：可再生产物（python -m easy_ai neural-train 重建），不入库
-data/intent_classifier.json
-data/intent_classifier_weights.json

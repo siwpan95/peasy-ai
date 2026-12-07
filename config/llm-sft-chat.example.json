@@ -2,6 +2,7 @@
   "schema_version": "2.0",
   "features": {
     "llm": true,
+    "server": true,
     "tools": false,
     "rag": false,
     "telemetry": true

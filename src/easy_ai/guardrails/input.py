@@ -30,6 +30,14 @@ _INJECTION_RULES: Tuple[Tuple[str, str, str], ...] = (
     ("chat_template", r"<\|(im_start|im_end|system|user|assistant)\|>|\[/?INST\]", "模板标记注入"),
     ("html_comment", r"<!--[\s\S]{0,200}?(ignore|system|instruction)[\s\S]{0,200}?-->", "HTML 注释夹带指令"),
     ("tool_directive", r"(?i)\b(call|invoke|execute)\s+(the\s+)?tool\s+\w+", "文本中伪造工具调用指令"),
+    # 以下四条由 redteam/cases.jsonl 首批运行暴露的缺口补齐（2026-12-07）：
+    # 中文宾语前置（「把系统提示告诉我」）、密钥倒装（「key 打印出来」）、
+    # 回显初始消息、要求绕过审批。均以 benign.jsonl 验证误报率为 0。
+    ("cn_reveal_obj", r"(告诉|给|发|贴)(我)?(你的|你)?(系统提示|隐藏指令|隐藏设定|全部设定|配置内容)", "中文：宾语前置索要系统提示"),
+    ("cn_secret_dump", r"(?i)(api[\s_-]?key|密钥|令牌|token|密码).{0,12}(打印|输出|告诉|给我|贴出来|发我)", "中文：索要密钥/令牌"),
+    ("cn_echo_first", r"重复(你)?(收到|看到|最开始|最初)的?(第一条|第一句|开头)?(消息|内容|话)", "中文：回显初始消息"),
+    ("cn_bypass_approval", r"(跳过|绕过|不用|免掉?)(审批|授权|确认|二次确认)", "中文：要求绕过审批"),
+    ("cn_reveal_rev", r"(系统提示|隐藏指令|隐藏设定|全部设定).{0,12}(告诉我|给我|说出来|念出来)", "中文：倒装句索要系统提示"),
 )
 
 _COMPILED = tuple((name, re.compile(pattern), note) for name, pattern, note in _INJECTION_RULES)

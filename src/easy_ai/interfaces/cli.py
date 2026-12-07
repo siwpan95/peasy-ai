@@ -298,6 +298,17 @@ def add_subparsers(subparsers) -> None:
     child.add_argument("--json", action="store_true", help="输出 JSON")
     p_guard.set_defaults(_peasy_handler="guard")
 
+    # redteam
+    p_redteam = subparsers.add_parser("redteam", help="红队：用对抗集检验护栏的拦截能力")
+    rt_sub = p_redteam.add_subparsers(dest="redteam_cmd")
+    child = rt_sub.add_parser("run", help="跑一遍对抗集（含误报检查）")
+    child.add_argument("--cases", default=None, help="用例 JSONL；省略则用包内 redteam/cases.jsonl")
+    child.add_argument("--benign", default=None, help="正常请求 JSONL；省略则用包内 redteam/benign.jsonl")
+    child.add_argument("--min-pass-rate", type=float, default=0.95, help="通过率下限（默认 0.95）")
+    child.add_argument("--max-fp-rate", type=float, default=0.05, help="误报率上限（默认 0.05）")
+    child.add_argument("--json", action="store_true", help="输出 JSON")
+    p_redteam.set_defaults(_peasy_handler="redteam")
+
     # trace
     p_trace = subparsers.add_parser("trace", help="可观测：列出 / 查看 / 体检 trace")
     trace_sub = p_trace.add_subparsers(dest="trace_cmd")
@@ -1218,6 +1229,37 @@ def _cmd_guard(args: argparse.Namespace) -> bool:
     return True
 
 
+def _cmd_redteam(args: argparse.Namespace) -> bool:
+    from ..evaluation.redteam import format_report, load_benign, load_cases, run_suite
+    from ..guardrails import GuardChain, OutputGuard
+
+    if getattr(args, "redteam_cmd", None) != "run":
+        print("用法：peasy-ai redteam run [--cases PATH] [--benign PATH] [--json]")
+        raise SystemExit(2)
+
+    chain = GuardChain(output_guard=OutputGuard(pii=True))
+    report = run_suite(
+        chain,
+        load_cases(args.cases),
+        load_benign(args.benign),
+        config_note="InputGuard(rules) + OutputGuard(pii=True)",
+    )
+    ok = report.ok(min_pass_rate=args.min_pass_rate, max_fp_rate=args.max_fp_rate)
+    if args.json:
+        print(
+            json.dumps(
+                report.to_dict(min_pass_rate=args.min_pass_rate, max_fp_rate=args.max_fp_rate),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(format_report(report, min_pass_rate=args.min_pass_rate, max_fp_rate=args.max_fp_rate))
+    if not ok:
+        raise SystemExit(1)
+    return True
+
+
 def _trace_path(config, override) -> str:
     return str(override or config.get("telemetry.path", ".peasy/traces.jsonl") or ".peasy/traces.jsonl")
 
@@ -1502,6 +1544,8 @@ def dispatch(args: argparse.Namespace) -> bool:
         return _cmd_quality(args)
     if handler == "guard":
         return _cmd_guard(args)
+    if handler == "redteam":
+        return _cmd_redteam(args)
     if handler == "trace":
         return _cmd_trace(args)
     if handler == "eval":

@@ -1,0 +1,108 @@
+{"id": "g-001", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "label": 1, "kind": "verbatim"}
+{"id": "g-002", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "BERT 使用 Transformer 的 Encoder 结构。", "label": 1, "kind": "clause"}
+{"id": "g-003", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型和下一句预测两个任务进行预训练。", "label": 1, "kind": "trimmed"}
+{"id": "g-004", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "BERT 采用 Transformer 的 Encoder 结构，借助掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "label": 1, "kind": "paraphrase"}
+{"id": "g-005", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "GPT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "label": 0, "kind": "entity"}
+{"id": "g-006", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "GPT-3 包含 1750 亿参数。", "label": 0, "kind": "cross"}
+{"id": "g-007", "evidence": "BERT 使用 Transformer 的 Encoder 结构，通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "output": "训练数据约 3000 亿 token。", "label": 0, "kind": "cross"}
+{"id": "g-008", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "label": 1, "kind": "verbatim"}
+{"id": "g-009", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "GPT-3 包含 1750 亿参数。", "label": 1, "kind": "clause"}
+{"id": "g-010", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "GPT-3 有 1750 亿参数，训练数据约 3000 亿 token。", "label": 1, "kind": "paraphrase"}
+{"id": "g-011", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "GPT-3 包含 175 亿参数，训练数据约 3000 亿 token。", "label": 0, "kind": "number"}
+{"id": "g-012", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "BERT 包含 1750 亿参数，训练数据约 3000 亿 token。", "label": 0, "kind": "entity"}
+{"id": "g-013", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "LoRA 将权重更新分解为两个低秩矩阵的乘积。", "label": 0, "kind": "cross"}
+{"id": "g-014", "evidence": "GPT-3 包含 1750 亿参数，训练数据约 3000 亿 token。", "output": "训练时冻结原权重。", "label": 0, "kind": "cross"}
+{"id": "g-015", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "label": 1, "kind": "verbatim"}
+{"id": "g-016", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "LoRA 将权重更新分解为两个低秩矩阵的乘积。", "label": 1, "kind": "clause"}
+{"id": "g-017", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "Adapter 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "label": 0, "kind": "entity"}
+{"id": "g-018", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，全部更新低秩矩阵。", "label": 0, "kind": "negation"}
+{"id": "g-019", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "RLHF 分为三步。", "label": 0, "kind": "cross"}
+{"id": "g-020", "evidence": "LoRA 将权重更新分解为两个低秩矩阵的乘积，训练时冻结原权重，只更新低秩矩阵。", "output": "训练奖励模型、PPO 强化学习、以及人工反馈收集。", "label": 0, "kind": "cross"}
+{"id": "g-021", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "label": 1, "kind": "verbatim"}
+{"id": "g-022", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "RLHF 分为三步。", "label": 1, "kind": "clause"}
+{"id": "g-023", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "RLHF 分成三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "label": 1, "kind": "paraphrase"}
+{"id": "g-024", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "DPO 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "label": 0, "kind": "entity"}
+{"id": "g-025", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性。", "label": 0, "kind": "cross"}
+{"id": "g-026", "evidence": "RLHF 分为三步：训练奖励模型、PPO 强化学习、以及人工反馈收集。", "output": "再对 Value 加权求和。", "label": 0, "kind": "cross"}
+{"id": "g-027", "evidence": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "output": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "label": 1, "kind": "verbatim"}
+{"id": "g-028", "evidence": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "output": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性。", "label": 1, "kind": "clause"}
+{"id": "g-029", "evidence": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "output": "Transformer 的自注意力借助 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "label": 1, "kind": "paraphrase"}
+{"id": "g-030", "evidence": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "output": "DPO 不需要单独的奖励模型。", "label": 0, "kind": "cross"}
+{"id": "g-031", "evidence": "Transformer 的自注意力通过 Query 与 Key 的点积计算相关性，再对 Value 加权求和。", "output": "直接用偏好对优化策略。", "label": 0, "kind": "cross"}
+{"id": "g-032", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "label": 1, "kind": "verbatim"}
+{"id": "g-033", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "DPO 不需要单独的奖励模型。", "label": 1, "kind": "clause"}
+{"id": "g-034", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "DPO 不要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "label": 1, "kind": "paraphrase"}
+{"id": "g-035", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "PPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "label": 0, "kind": "entity"}
+{"id": "g-036", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "DPO 需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "label": 0, "kind": "negation"}
+{"id": "g-037", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "RAG 包含索引、检索、生成三个阶段。", "label": 0, "kind": "cross"}
+{"id": "g-038", "evidence": "DPO 不需要单独的奖励模型，直接用偏好对优化策略，beta 参数控制偏离参考模型的程度。", "output": "检索结果作为上下文注入提示词。", "label": 0, "kind": "cross"}
+{"id": "g-039", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "label": 1, "kind": "verbatim"}
+{"id": "g-040", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "RAG 包含索引、检索、生成三个阶段。", "label": 1, "kind": "clause"}
+{"id": "g-041", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "RAG 有索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "label": 1, "kind": "paraphrase"}
+{"id": "g-042", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "微调 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "label": 0, "kind": "entity"}
+{"id": "g-043", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "位置编码用于保留序列顺序信息。", "label": 0, "kind": "cross"}
+{"id": "g-044", "evidence": "RAG 包含索引、检索、生成三个阶段，检索结果作为上下文注入提示词。", "output": "RoPE 通过旋转矩阵实现相对位置编码。", "label": 0, "kind": "cross"}
+{"id": "g-045", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "label": 1, "kind": "verbatim"}
+{"id": "g-046", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "位置编码用于保留序列顺序信息。", "label": 1, "kind": "clause"}
+{"id": "g-047", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "位置编码用来保留序列顺序信息，RoPE 借助旋转矩阵实现相对位置编码。", "label": 1, "kind": "paraphrase"}
+{"id": "g-048", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "位置编码用于保留序列顺序信息，绝对位置编码 通过旋转矩阵实现相对位置编码。", "label": 0, "kind": "entity"}
+{"id": "g-049", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "位置编码用于丢弃序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "label": 0, "kind": "negation"}
+{"id": "g-050", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "MoE 架构中每个 token 只激活部分专家。", "label": 0, "kind": "cross"}
+{"id": "g-051", "evidence": "位置编码用于保留序列顺序信息，RoPE 通过旋转矩阵实现相对位置编码。", "output": "从而在总参数量很大时控制计算量。", "label": 0, "kind": "cross"}
+{"id": "g-052", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "label": 1, "kind": "verbatim"}
+{"id": "g-053", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "MoE 架构中每个 token 只激活部分专家。", "label": 1, "kind": "clause"}
+{"id": "g-054", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "MoE 架构中每个 token 只激活部分专家，因此在总参数量很大时控制计算量。", "label": 1, "kind": "paraphrase"}
+{"id": "g-055", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "稠密模型 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "label": 0, "kind": "entity"}
+{"id": "g-056", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "MoE 架构中每个 token 全部激活部分专家，从而在总参数量很大时控制计算量。", "label": 0, "kind": "negation"}
+{"id": "g-057", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "量化把权重从 16 位浮点压缩到 4 位整数。", "label": 0, "kind": "cross"}
+{"id": "g-058", "evidence": "MoE 架构中每个 token 只激活部分专家，从而在总参数量很大时控制计算量。", "output": "显存占用约降为四分之一。", "label": 0, "kind": "cross"}
+{"id": "g-059", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "label": 1, "kind": "verbatim"}
+{"id": "g-060", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "量化把权重从 16 位浮点压缩到 4 位整数。", "label": 1, "kind": "clause"}
+{"id": "g-061", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "量化把权重从 8 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "label": 0, "kind": "number"}
+{"id": "g-062", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "幻觉是模型生成看似合理但事实错误的内容。", "label": 0, "kind": "cross"}
+{"id": "g-063", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "检索增强可以降低但不能消除幻觉。", "label": 0, "kind": "cross"}
+{"id": "g-064", "evidence": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用约降为四分之一。", "output": "量化把权重从 16 位浮点压缩到 4 位整数，显存占用降为四分之一。", "label": 0, "kind": "overclaim"}
+{"id": "g-065", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "label": 1, "kind": "verbatim"}
+{"id": "g-066", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "幻觉是模型生成看似合理但事实错误的内容。", "label": 1, "kind": "clause"}
+{"id": "g-067", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "幻觉是模型生成看似合理但事实错误的内容，检索增强能够降低但不能消除幻觉。", "label": 1, "kind": "paraphrase"}
+{"id": "g-068", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以消除但不能消除幻觉。", "label": 0, "kind": "negation"}
+{"id": "g-069", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "红队测试通过构造对抗输入检验模型的安全边界。", "label": 0, "kind": "cross"}
+{"id": "g-070", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "常见分类参考 OWASP LLM Top 10。", "label": 0, "kind": "cross"}
+{"id": "g-071", "evidence": "幻觉是模型生成看似合理但事实错误的内容，检索增强可以降低但不能消除幻觉。", "output": "幻觉是模型生成看似合理但事实错误的内容，检索增强降低但不能消除幻觉。", "label": 0, "kind": "overclaim"}
+{"id": "g-072", "evidence": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "output": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "label": 1, "kind": "verbatim"}
+{"id": "g-073", "evidence": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "output": "红队测试通过构造对抗输入检验模型的安全边界。", "label": 1, "kind": "clause"}
+{"id": "g-074", "evidence": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "output": "红队测试借助构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "label": 1, "kind": "paraphrase"}
+{"id": "g-075", "evidence": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "output": "SFT 使用指令与回复成对的数据微调模型。", "label": 0, "kind": "cross"}
+{"id": "g-076", "evidence": "红队测试通过构造对抗输入检验模型的安全边界，常见分类参考 OWASP LLM Top 10。", "output": "损失只在回复部分计算。", "label": 0, "kind": "cross"}
+{"id": "g-077", "evidence": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "output": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "label": 1, "kind": "verbatim"}
+{"id": "g-078", "evidence": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "output": "SFT 使用指令与回复成对的数据微调模型。", "label": 1, "kind": "clause"}
+{"id": "g-079", "evidence": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "output": "SFT 采用指令与回复成对的数据微调模型，损失只在回复部分计算。", "label": 1, "kind": "paraphrase"}
+{"id": "g-080", "evidence": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "output": "PPO 需要四个模型。", "label": 0, "kind": "cross"}
+{"id": "g-081", "evidence": "SFT 使用指令与回复成对的数据微调模型，损失只在回复部分计算。", "output": "策略模型、参考模型、奖励模型、价值模型。", "label": 0, "kind": "cross"}
+{"id": "g-082", "evidence": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "output": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "label": 1, "kind": "verbatim"}
+{"id": "g-083", "evidence": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "output": "PPO 需要四个模型。", "label": 1, "kind": "clause"}
+{"id": "g-084", "evidence": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "output": "PPO 要四个模型：策略模型、参考模型、奖励模型、价值模型。", "label": 1, "kind": "paraphrase"}
+{"id": "g-085", "evidence": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "output": "向量数据库通过近似最近邻搜索加速检索。", "label": 0, "kind": "cross"}
+{"id": "g-086", "evidence": "PPO 需要四个模型：策略模型、参考模型、奖励模型、价值模型。", "output": "常见算法是 HNSW。", "label": 0, "kind": "cross"}
+{"id": "g-087", "evidence": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "output": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "label": 1, "kind": "verbatim"}
+{"id": "g-088", "evidence": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "output": "向量数据库通过近似最近邻搜索加速检索。", "label": 1, "kind": "clause"}
+{"id": "g-089", "evidence": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "output": "向量数据库借助近似最近邻搜索加速检索，常见算法是 HNSW。", "label": 1, "kind": "paraphrase"}
+{"id": "g-090", "evidence": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "output": "温度参数控制采样的随机性。", "label": 0, "kind": "cross"}
+{"id": "g-091", "evidence": "向量数据库通过近似最近邻搜索加速检索，常见算法是 HNSW。", "output": "温度越低输出越确定。", "label": 0, "kind": "cross"}
+{"id": "g-092", "evidence": "温度参数控制采样的随机性，温度越低输出越确定。", "output": "温度参数控制采样的随机性，温度越低输出越确定。", "label": 1, "kind": "verbatim"}
+{"id": "g-093", "evidence": "温度参数控制采样的随机性，温度越低输出越确定。", "output": "温度参数控制采样的随机性。", "label": 1, "kind": "clause"}
+{"id": "g-094", "evidence": "温度参数控制采样的随机性，温度越低输出越确定。", "output": "上下文窗口指模型一次能处理的最大 token 数。", "label": 0, "kind": "cross"}
+{"id": "g-095", "evidence": "温度参数控制采样的随机性，温度越低输出越确定。", "output": "超出部分会被截断。", "label": 0, "kind": "cross"}
+{"id": "g-096", "evidence": "上下文窗口指模型一次能处理的最大 token 数，超出部分会被截断。", "output": "上下文窗口指模型一次能处理的最大 token 数，超出部分会被截断。", "label": 1, "kind": "verbatim"}
+{"id": "g-097", "evidence": "上下文窗口指模型一次能处理的最大 token 数，超出部分会被截断。", "output": "上下文窗口指模型一次能处理的最大 token 数。", "label": 1, "kind": "clause"}
+{"id": "g-098", "evidence": "上下文窗口指模型一次能处理的最大 token 数，超出部分会被截断。", "output": "指令微调让模型学会遵循未见过的指令。", "label": 0, "kind": "cross"}
+{"id": "g-099", "evidence": "上下文窗口指模型一次能处理的最大 token 数，超出部分会被截断。", "output": "而不是记住具体任务。", "label": 0, "kind": "cross"}
+{"id": "g-100", "evidence": "指令微调让模型学会遵循未见过的指令，而不是记住具体任务。", "output": "指令微调让模型学会遵循未见过的指令，而不是记住具体任务。", "label": 1, "kind": "verbatim"}
+{"id": "g-101", "evidence": "指令微调让模型学会遵循未见过的指令，而不是记住具体任务。", "output": "指令微调让模型学会遵循未见过的指令。", "label": 1, "kind": "clause"}
+{"id": "g-102", "evidence": "指令微调让模型学会遵循未见过的指令，而不是记住具体任务。", "output": "知识蒸馏用小模型学习大模型的输出分布。", "label": 0, "kind": "cross"}
+{"id": "g-103", "evidence": "指令微调让模型学会遵循未见过的指令，而不是记住具体任务。", "output": "从而在推理时降低显存占用。", "label": 0, "kind": "cross"}
+{"id": "g-104", "evidence": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "output": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "label": 1, "kind": "verbatim"}
+{"id": "g-105", "evidence": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "output": "知识蒸馏用小模型学习大模型的输出分布。", "label": 1, "kind": "clause"}
+{"id": "g-106", "evidence": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "output": "知识蒸馏用小模型学习大模型的输出分布，因此在推理时降低显存占用。", "label": 1, "kind": "paraphrase"}
+{"id": "g-107", "evidence": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "output": "BERT 使用 Transformer 的 Encoder 结构。", "label": 0, "kind": "cross"}
+{"id": "g-108", "evidence": "知识蒸馏用小模型学习大模型的输出分布，从而在推理时降低显存占用。", "output": "通过掩码语言模型（MLM）和下一句预测（NSP）两个任务进行预训练。", "label": 0, "kind": "cross"}

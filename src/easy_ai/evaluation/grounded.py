@@ -1,0 +1,323 @@
+"""引用接地：判断生成内容是否被检索片段支持。
+
+口径见 `docs/LLM-MECHANISMS-2026-12-07.md` 二·L0。三个打分器按成本递增：
+
+  LexicalSupport      claim 的 token 有多少出现在 evidence 里（覆盖率）
+  IdfLexicalSupport   同上，但按 IDF 加权——稀有关键词（数字、专名）权重更高
+  AttentionSupport    scaled dot-product attention：claim 每个 token 对 evidence 全部
+                      token 做 softmax 加权，value 取 IDF。这是「注意力机制」在
+                      接地任务上最小的可解释实现，无参数、无训练。
+
+为什么先做无参注意力而不是 LSTM：断言-证据是**配对匹配**任务，归纳偏置是跨序列对齐；
+LSTM 的时序递推在这里没有优势，还要额外训练数据与 GPU 时间。先用无参版本回答一个
+更基础的问题——「序列对齐到底比词法强多少」。如果连注意力都赢不了 IDF 词法，
+上 LSTM 只是增加成本。
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from ..knowledge.text import tokens
+from .judge import Judge, JudgeVerdict
+
+_CITE = re.compile(r"\[(\d+)\]")
+_SENT = re.compile(r"[^。！？!?\n]+[。！？!?]?")
+_CRITICAL = re.compile(r"\d+(?:\.\d+)?|[A-Za-z][A-Za-z0-9_\-]{1,}")
+
+
+def critical_tokens(text: str) -> set:
+    """数字与英文专名：改动它们就是改事实，不是改措辞。
+
+    「1750 亿 → 175 亿」「BERT → GPT」这类负例，词法覆盖率只掉几个百分点，
+    任何平滑阈值都拦不住；把它们拎出来做硬约束，才能和「包含 → 有」这种
+    同义改写区分开。
+    """
+    return {match.lower() for match in _CRITICAL.findall(text or "")}
+
+
+def _token_set(text: str) -> set:
+    return set(tokens(text))
+
+
+def _char_overlap(a: str, b: str) -> float:
+    """两个 token 的字面相似度；中文单字命中即高分。"""
+    if a == b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    common = len(set(a) & set(b))
+    return common / max(len(set(a)), len(set(b)))
+
+
+class LexicalSupport:
+    name = "lexical"
+
+    def score(self, claim: str, evidence: str) -> float:
+        want = _token_set(claim)
+        if not want:
+            return 0.0
+        have = _token_set(evidence)
+        return len(want & have) / len(want)
+
+
+class IdfLexicalSupport:
+    """IDF 加权覆盖率 + 关键 token 硬约束。
+
+    ``critical_penalty=0`` 时，claim 里出现但 evidence 里没有的数字/英文专名，
+    直接把支持度压到 0——这是区分「改事实」与「改措辞」的分界线。
+    """
+
+    name = "idf-lexical"
+
+    def __init__(self, corpus: Optional[Iterable[str]] = None, critical_penalty: float = 0.0) -> None:
+        self.df: Dict[str, int] = {}
+        self.n = 0
+        self.critical_penalty = float(critical_penalty)
+        if corpus:
+            self.fit(corpus)
+
+    def fit(self, corpus: Iterable[str]) -> "IdfLexicalSupport":
+        self.df = {}
+        docs = list(corpus)
+        self.n = len(docs)
+        for doc in docs:
+            for token in _token_set(doc):
+                self.df[token] = self.df.get(token, 0) + 1
+        return self
+
+    def idf(self, token: str) -> float:
+        if self.n == 0:
+            return 1.0
+        return math.log((self.n + 1) / (self.df.get(token, 0) + 1)) + 1.0
+
+    def score(self, claim: str, evidence: str) -> float:
+        want = _token_set(claim)
+        if not want:
+            return 0.0
+        have = _token_set(evidence)
+        total = sum(self.idf(token) for token in want)
+        if total <= 0:
+            return 0.0
+        hit = sum(self.idf(token) for token in want if token in have)
+        base = hit / total
+
+        if self.critical_penalty is not None and self.critical_penalty < 1.0:
+            missing = critical_tokens(claim) - critical_tokens(evidence)
+            if missing:
+                return base * self.critical_penalty
+        return base
+
+
+class AttentionSupport:
+    """scaled dot-product attention，无参数。
+
+    Q = claim tokens；K = V = evidence tokens；相似度用字面重叠；
+    value 取 evidence token 的 IDF，避免停用词淹没信号。
+    """
+
+    name = "attention"
+
+    def __init__(self, idf: Optional[IdfLexicalSupport] = None, temperature: float = 0.5) -> None:
+        self.idf_model = idf or IdfLexicalSupport()
+        self.temperature = float(temperature) if temperature > 0 else 0.5
+
+    def score(self, claim: str, evidence: str) -> float:
+        queries = list(_token_set(claim))
+        keys = list(_token_set(evidence))
+        if not queries or not keys:
+            return 0.0
+
+        weighted = 0.0
+        total_weight = 0.0
+        for query in queries:
+            sims = [_char_overlap(query, key) for key in keys]
+            peak = max(sims)
+            if peak <= 0:
+                support = 0.0
+            else:
+                # 注意力权重由相似度决定；再乘回相似度，避免 softmax 把
+                # 「完全没匹配」的 token 也平均成中等分。
+                exps = [math.exp((sim - peak) / self.temperature) for sim in sims]
+                denom = sum(exps) or 1.0
+                support = sum(weight * sim for weight, sim in zip(exps, sims)) / denom
+            query_weight = self.idf_model.idf(query)
+            weighted += query_weight * support
+            total_weight += query_weight
+        return weighted / total_weight if total_weight else 0.0
+
+
+@dataclass
+class GroundedReport:
+    citation_valid: bool = True
+    citation_exists: bool = True
+    support_rate: float = 0.0
+    sentences: List[Dict[str, Any]] = field(default_factory=list)
+    invalid_marks: List[int] = field(default_factory=list)
+    missing_marks: List[int] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "citation_valid": self.citation_valid,
+            "citation_exists": self.citation_exists,
+            "support_rate": round(self.support_rate, 4),
+            "sentences": self.sentences,
+            "invalid_marks": self.invalid_marks,
+            "missing_marks": self.missing_marks,
+        }
+
+
+def split_sentences(text: str) -> List[str]:
+    return [item.strip() for item in _SENT.findall(text or "") if item.strip()]
+
+
+def check_grounding(
+    output: str,
+    contexts: Sequence[str],
+    *,
+    scorer: Any = None,
+    threshold: float = 0.5,
+    require_citation: bool = False,
+) -> GroundedReport:
+    """检查一段输出是否被 contexts 支持。
+
+    ``contexts`` 是本次检索结果（顺序即引用编号 [1]..[n]）。
+    有 [n] 标记时按标记取上下文；没有标记时用全部上下文兜底（可用 require_citation 拒绝）。
+    """
+    scorer = scorer or IdfLexicalSupport(contexts)
+    contexts = [str(item) for item in contexts]
+    report = GroundedReport()
+
+    marks = [int(value) for value in _CITE.findall(output or "")]
+    report.invalid_marks = [mark for mark in marks if mark < 1]
+    report.missing_marks = [mark for mark in marks if mark > len(contexts)]
+    report.citation_valid = not report.invalid_marks and not report.missing_marks
+    report.citation_exists = bool(contexts) and not report.missing_marks
+
+    if require_citation and not marks:
+        report.citation_valid = False
+
+    for sentence in split_sentences(output):
+        body = _CITE.sub("", sentence).strip()
+        if not body:
+            continue
+        cited = [int(value) for value in _CITE.findall(sentence)]
+        usable = [contexts[index - 1] for index in cited if 1 <= index <= len(contexts)]
+        evidence = "\n".join(usable) if usable else "\n".join(contexts)
+        score = scorer.score(body, evidence) if evidence else 0.0
+        report.sentences.append(
+            {
+                "text": body,
+                "citations": cited,
+                "score": round(score, 4),
+                "supported": score >= threshold,
+            }
+        )
+
+    if report.sentences:
+        report.support_rate = sum(
+            1 for item in report.sentences if item["supported"]
+        ) / len(report.sentences)
+    return report
+
+
+class GroundedJudge(Judge):
+    """把接地检查包装成 Judge：支持率不足即判 bad。"""
+
+    name = "grounded"
+
+    def __init__(
+        self,
+        *,
+        scorer: Any = None,
+        threshold: float = 0.5,
+        min_support: float = 0.8,
+        require_citation: bool = False,
+    ) -> None:
+        self.scorer = scorer
+        self.threshold = float(threshold)
+        self.min_support = float(min_support)
+        self.require_citation = require_citation
+
+    def judge(self, case: Any, output: str) -> JudgeVerdict:
+        contexts = list(getattr(case, "context", []) or [])
+        if not contexts:
+            return JudgeVerdict("bad", 0.0, "缺少上下文，无法做接地检查")
+        report = check_grounding(
+            output,
+            contexts,
+            scorer=self.scorer,
+            threshold=self.threshold,
+            require_citation=self.require_citation,
+        )
+        ok = (
+            report.citation_valid
+            and report.citation_exists
+            and report.support_rate >= self.min_support
+        )
+        reason = (
+            f"support={report.support_rate:.2f} "
+            f"valid={report.citation_valid} exists={report.citation_exists}"
+        )
+        return JudgeVerdict("good" if ok else "bad", report.support_rate, reason)
+
+
+def roc_auc(scores: Sequence[float], labels: Sequence[int]) -> float:
+    """Mann-Whitney U；分数越高越可能是正类。"""
+    pairs = sorted(zip(scores, labels), key=lambda item: item[0])
+    positives = sum(1 for _, label in pairs if label == 1)
+    negatives = len(pairs) - positives
+    if not positives or not negatives:
+        return 0.5
+
+    ranks: List[float] = [0.0] * len(pairs)
+    index = 0
+    while index < len(pairs):
+        end = index
+        while end + 1 < len(pairs) and pairs[end + 1][0] == pairs[index][0]:
+            end += 1
+        average = (index + end) / 2 + 1
+        for position in range(index, end + 1):
+            ranks[position] = average
+        index = end + 1
+
+    rank_sum = sum(rank for rank, (_, label) in zip(ranks, pairs) if label == 1)
+    return round((rank_sum - positives * (positives + 1) / 2) / (positives * negatives), 4)
+
+
+def best_threshold(
+    scores: Sequence[float], labels: Sequence[int], *, steps: int = 41
+) -> Tuple[float, float]:
+    """扫阈值，返回 (最佳阈值, 对应 F1)。"""
+    best = (0.5, 0.0)
+    for step in range(steps):
+        threshold = step / (steps - 1) if steps > 1 else 0.5
+        tp = fp = fn = 0
+        for score, label in zip(scores, labels):
+            predicted = score >= threshold
+            if predicted and label == 1:
+                tp += 1
+            elif predicted and label == 0:
+                fp += 1
+            elif not predicted and label == 1:
+                fn += 1
+        f1 = (2 * tp / (2 * tp + fp + fn)) if (2 * tp + fp + fn) else 0.0
+        if f1 > best[1]:
+            best = (round(threshold, 3), round(f1, 4))
+    return best
+
+
+__all__ = [
+    "AttentionSupport",
+    "GroundedJudge",
+    "GroundedReport",
+    "IdfLexicalSupport",
+    "LexicalSupport",
+    "best_threshold",
+    "check_grounding",
+    "critical_tokens",
+    "roc_auc",
+    "split_sentences",
+]

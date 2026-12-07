@@ -1,0 +1,110 @@
+"""接地判定的契约测试：分数单调性、引用校验、阈值口径。"""
+from __future__ import annotations
+
+import pytest
+
+from easy_ai.evaluation.grounded import (
+    AttentionSupport,
+    GroundedJudge,
+    IdfLexicalSupport,
+    LexicalSupport,
+    best_threshold,
+    check_grounding,
+    roc_auc,
+    split_sentences,
+)
+
+
+class _Case:
+    def __init__(self, context):
+        self.context = context
+
+
+def test_lexical_scores_identical_text_high():
+    assert LexicalSupport().score("北京是首都", "北京是中国的首都") > 0.8
+
+
+def test_lexical_scores_unrelated_text_zero():
+    assert LexicalSupport().score("量子纠缠实验", "北京是中国的首都") == 0.0
+
+
+def test_idf_penalises_missing_rare_token():
+    corpus = ["GPT-3 包含 1750 亿参数。", "BERT 使用 Encoder。", "LoRA 是低秩分解。"]
+    scorer = IdfLexicalSupport(corpus)
+    same = scorer.score("GPT-3 包含 1750 亿参数", "GPT-3 包含 1750 亿参数。")
+    changed = scorer.score("GPT-3 包含 175 亿参数", "GPT-3 包含 1750 亿参数。")
+    assert same > changed
+
+
+def test_attention_prefers_matching_evidence():
+    corpus = ["北京是中国的首都。", "上海是中国的城市。"]
+    scorer = AttentionSupport(IdfLexicalSupport(corpus))
+    near = scorer.score("北京是首都", "北京是中国的首都。")
+    far = scorer.score("北京是首都", "上海是中国的城市。")
+    assert near > far
+
+
+def test_attention_never_exceeds_one():
+    scorer = AttentionSupport(IdfLexicalSupport(["北京是首都"]))
+    score = scorer.score("北京是首都", "北京是首都")
+    assert 0.0 <= score <= 1.0
+
+
+def test_split_sentences():
+    assert split_sentences("第一句。第二句！第三句？") == ["第一句。", "第二句！", "第三句？"]
+
+
+def test_grounding_support_and_citation_valid():
+    report = check_grounding("北京是中国的首都[1]。", ["北京是中国的首都。"])
+    assert report.citation_valid is True
+    assert report.citation_exists is True
+    assert report.support_rate == 1.0
+
+
+def test_grounding_flags_missing_citation():
+    report = check_grounding("结论如下[3]。", ["只有一条上下文。"])
+    assert report.missing_marks == [3]
+    assert report.citation_valid is False
+    assert report.citation_exists is False
+
+
+def test_grounding_without_context_has_zero_support():
+    report = check_grounding("北京是首都。", [])
+    assert report.support_rate == 0.0
+    assert report.citation_exists is False
+
+
+def test_require_citation_rejects_uncited_output():
+    report = check_grounding("北京是首都。", ["北京是首都。"], require_citation=True)
+    assert report.citation_valid is False
+
+
+def test_grounded_judge_rejects_missing_context():
+    verdict = GroundedJudge().judge(_Case([]), "北京是首都。")
+    assert verdict.label == "bad"
+    assert "缺少上下文" in verdict.reason
+
+
+def test_grounded_judge_accepts_supported_sentence():
+    verdict = GroundedJudge().judge(_Case(["北京是中国的首都。"]), "北京是中国的首都[1]。")
+    assert verdict.label == "good"
+
+
+def test_grounded_judge_rejects_unsupported_number():
+    verdict = GroundedJudge().judge(_Case(["GPT-3 包含 1750 亿参数。"]), "GPT-3 包含 175 亿参数[1]。")
+    assert verdict.label == "bad"
+
+
+def test_roc_auc_perfect_and_reversed():
+    assert roc_auc([0.9, 0.1], [1, 0]) == 1.0
+    assert roc_auc([0.1, 0.9], [1, 0]) == 0.0
+
+
+def test_roc_auc_ties_are_half():
+    assert roc_auc([0.5, 0.5], [1, 0]) == 0.5
+
+
+def test_best_threshold_returns_highest_f1():
+    threshold, f1 = best_threshold([0.9, 0.8, 0.2, 0.1], [1, 1, 0, 0])
+    assert f1 == 1.0
+    assert 0.2 < threshold <= 0.8

@@ -183,6 +183,7 @@ class NLISupport:
         self._tokenizer: Any = None
         self._model: Any = None
         self._available: Optional[bool] = None
+        self._extra_labels: Dict[int, str] = {}
 
     @property
     def available(self) -> bool:
@@ -194,6 +195,50 @@ class NLISupport:
             ).is_file()
         return bool(self._available)
 
+    def _read_label_mapping(self) -> Dict[int, str]:
+        """ModelScope 的 StructBERT 把标签写在 label_mapping.json 里（中文），
+        不是 config.id2label。读不到就返回空。"""
+        import json
+        from pathlib import Path
+
+        target = Path(self.model_dir) / "label_mapping.json"
+        if not target.is_file():
+            return {}
+        try:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return {}
+        return {int(index): str(label) for label, index in raw.items()}
+
+    def _load_structbert(self) -> Any:
+        """手工加载 StructBERT：权重前缀是 `encoder.`，BertForSequenceClassification
+        期望 `bert.`。直接上 Auto 会静默随机初始化 encoder（只 warning 不报错），
+        所以这里重映射并校验 missing 列表——有实质缺失就拒绝加载。"""
+        import torch
+        from pathlib import Path
+        from transformers import BertConfig, BertForSequenceClassification
+
+        mapping = self._read_label_mapping()
+        num_labels = max(mapping) + 1 if mapping else 3
+        config = BertConfig.from_pretrained(self.model_dir, num_labels=num_labels)
+
+        weight_file = Path(self.model_dir) / "pytorch_model.bin"
+        if not weight_file.is_file():
+            raise NLIUnavailable(f"缺权重文件：{weight_file}")
+        state = torch.load(weight_file, map_location="cpu", weights_only=True)
+        remapped = {
+            ("bert." + key[len("encoder."):] if key.startswith("encoder.") else key): value
+            for key, value in state.items()
+        }
+        model = BertForSequenceClassification(config)
+        missing, _ = model.load_state_dict(remapped, strict=False)
+        real_missing = [name for name in missing if "position_ids" not in name]
+        if real_missing:
+            raise NLIUnavailable(f"StructBERT 权重不完整：{real_missing[:5]}")
+        if mapping:
+            self._extra_labels = mapping
+        return model
+
     def _ensure_loaded(self) -> None:
         if self._model is not None:
             return
@@ -202,26 +247,61 @@ class NLISupport:
                 f"NLI 模型未就绪：设置 {self.ENV_MODEL_DIR} 或传入 model_dir"
             )
         try:
-            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+            from transformers import AutoTokenizer
         except ImportError as exc:  # pragma: no cover - 依赖缺失路径
             raise NLIUnavailable("缺 transformers：python -m pip install transformers") from exc
-        self._tokenizer = AutoTokenizer.from_pretrained(self.model_dir)
-        self._model = AutoModelForSequenceClassification.from_pretrained(self.model_dir)
+
+        # 不用 AutoConfig：ModelScope 导出的 config.json 没有 model_type，
+        # AutoConfig 会直接抛「Unrecognized model」。这里读原始 JSON 判前缀。
+        import json
+        from pathlib import Path
+
+        config_path = Path(self.model_dir) / "config.json"
+        try:
+            raw_config = json.loads(config_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            raise NLIUnavailable(f"读不到模型配置：{exc}") from exc
+
+        try:
+            self._tokenizer = AutoTokenizer.from_pretrained(self.model_dir)
+        except (ValueError, OSError, ImportError):
+            # BertTokenizer 走 vocab.txt，不依赖 sentencepiece
+            from transformers import BertTokenizer
+
+            self._tokenizer = BertTokenizer.from_pretrained(self.model_dir)
+
+        if str(raw_config.get("base_model_prefix", "")) == "encoder":
+            self._model = self._load_structbert()
+        else:
+            from transformers import AutoModelForSequenceClassification
+
+            self._model = AutoModelForSequenceClassification.from_pretrained(self.model_dir)
         self._model.eval()
 
     def _entail_index(self) -> int:
         if self.entail_index is not None:
             return int(self.entail_index)
+        candidates: Dict[int, str] = {}
         labels = getattr(getattr(self._model, "config", None), "id2label", None) or {}
-        for index, label in labels.items():
-            if "entail" in str(label).lower():
+        candidates.update({int(index): str(label) for index, label in labels.items()})
+        candidates.update(getattr(self, "_extra_labels", {}) or {})
+        for index, label in candidates.items():
+            text = str(label).lower()
+            if "entail" in text or "蕴涵" in text or "蕴含" in text:
                 return int(index)
         raise NLIUnavailable(
-            f"模型 id2label 无法识别蕴含标签（{dict(labels)}）；"
+            f"模型标签里找不到蕴含类（{candidates}）；"
             "请显式传 entail_index（StructBERT 中文 NLI 用 1，MNLI 系用 2）"
         )
 
     def score(self, claim: str, evidence: str) -> float:
+        claim = str(claim or "").strip()
+        evidence = str(evidence or "").strip()
+        # 原文照抄不该占用 NLI 的判断力：实测完全相同的句子只给 0.87–0.89，
+        # 会被阈值判成不支持。子串命中同理（claim 是 evidence 里的一句）。
+        # 放在加载之前——纯字符串判断不需要模型。
+        if claim and (claim == evidence or claim in evidence):
+            return 1.0
         self._ensure_loaded()
         import torch
 

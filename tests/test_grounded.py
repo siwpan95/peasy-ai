@@ -150,6 +150,17 @@ def test_build_support_scorer_returns_nli_when_model_present(tmp_path):
     assert scorer.available is True
 
 
+def test_nli_short_circuits_identical_text():
+    """原文照抄直接判支持，且不依赖模型是否加载。"""
+    scorer = NLISupport("")  # 没有模型目录
+    assert scorer.score("北京是首都", "北京是首都") == 1.0
+    # 真子串（claim 是 evidence 里的一句）也短路
+    assert scorer.score("北京是首都。", "他说，北京是首都。") == 1.0
+    # 空 claim 不短路，走正常路径时会因无模型而报错
+    with pytest.raises(NLIUnavailable):
+        scorer.score("", "任意")
+
+
 def test_nli_entail_index_explicit_wins():
     """StructBERT 中文 NLI 的 entailment 是 1，MNLI 是 2——必须能显式指定。"""
     assert NLISupport("", entail_index=1)._entail_index() == 1

@@ -419,6 +419,51 @@ python tools/train_grounded_lstm.py --cases eval/grounded_cases.jsonl
 | 同源检测方法 | 8-gram 重叠 + 聚类，已移植为本仓 `audit_grounded_set.py` |
 | 质量判官校准 | 去模板后 88 条可喂 `CalibratedJudge`，但那属于 ai-dacao 的质量轨，不属于本仓接地轨 |
 
+### 9.9 NLI 真跑（2026-12-07，StructBERT 中文 NLI）
+
+权重：ModelScope `iic/nlp_structbert_nli_chinese-{tiny,base}`
+（CMNLI + OCNLI 458,000 条训练）。本机缓存于 `D:\.cache\modelscope\models\`。
+
+| 方法 | AUC | F1 | 困难子集 |
+|---|---:|---:|---:|
+| IDF 词法 + 关键 token | 0.9590 | 0.9138 | 7/17（41.2%） |
+| NLI tiny（4 层 / 256 维） | 0.9321 | 0.8908 | 4/17（23.5%） |
+| **NLI base（12 层 / 768 维）** | **0.9901** | **0.9550** | **12/17（70.6%）** |
+
+分类型（base vs 词法）：
+
+| 类型 | IDF 词法 | NLI base | 结论 |
+|---|---:|---:|---|
+| entity | 62.5% | 75.0% | NLI 略胜 |
+| negation | **0.0%** | **80.0%** | NLI 唯一大幅领先处 |
+| number | 100% | 100% | 打平（词法靠关键 token 硬约束） |
+| overclaim | 0.0% | 0.0% | 都没解决（删「约」这类细微过度断言） |
+| verbatim / clause / paraphrase | 100% | 100% | 打平 |
+
+**tiny 不能用的证据**：entity 从词法的 62.5% 掉到 12.5%，number 从 100% 掉到 50%。
+4 层/256 维抓不住实体与数字替换，只会判「大部分重合 → 蕴含」。
+
+**六个工程坑**（都已修，别再踩）：
+
+| 坑 | 后果 | 修法 |
+|---|---|---|
+| `AutoConfig` 读不了 ModelScope 的 config.json | 报 `Unrecognized model` | 读原始 JSON 判 `base_model_prefix` |
+| 权重前缀是 `encoder.` 而非 `bert.` | `Auto` 静默随机初始化 encoder | 手工重映射 + 校验 missing 列表 |
+| tokenizer 需要 sentencepiece | fast tokenizer 直接抛错 | 退回 `BertTokenizer`（走 vocab.txt） |
+| `BertConfig` 默认 `num_labels=2` | size mismatch 加载失败 | 从 `label_mapping.json` 读类数 |
+| `id2label` 是中文「蕴涵」 | 只匹配 `entail` 找不到 | 同时匹配「蕴涵/蕴含」 |
+| 完全相同的句子 NLI 只给 0.87–0.89 | 被阈值判成不支持 | 原文/子串命中直接短路返回 1.0 |
+
+命令：
+
+```bash
+python tools/compare_nli.py \
+  --model-dir "D:/.cache/modelscope/models/iic--nlp_structbert_nli_chinese-base/snapshots/master"
+```
+
+**仍未解决**：`overclaim`（删「约」「可以」这类限定词）两类方法都是 0%。
+这需要更细的语义差异识别，不是换个 NLI 模型能解决的。
+
 ---
 
 ## 附：调研来源

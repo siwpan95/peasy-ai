@@ -1,0 +1,42 @@
+{
+  "schema_version": "2.0",
+  "features": {
+    "llm": true,
+    "tools": false,
+    "rag": false,
+    "telemetry": true
+  },
+  "models": {
+    "default": "sft-v2-213",
+    "router": {
+      "strategy": "quality_first",
+      "fallback": ["local-tiny"],
+      "fallback_on_error": true,
+      "budget": {"max_tokens_per_turn": 2048, "max_cost_per_day": 0.0},
+      "failure_threshold": 3,
+      "cooldown_s": 60
+    },
+    "providers": {
+      "local-tiny": {"type": "local_tiny", "enabled": true, "model": "local-tiny"},
+      "sft-v2-213": {
+        "type": "hf_local",
+        "enabled": true,
+        "model": "sft-v2-213",
+        "mode": "chat",
+        "model_dir": "${env:PEASY_SFT_MODEL_DIR}",
+        "prompt_mode": "chat",
+        "device": "auto",
+        "dtype": "auto",
+        "use_kernels": false,
+        "max_new_tokens": 256,
+        "trust_remote_code": true,
+        "quality": 80,
+        "latency_ms": 8000
+      }
+    },
+    "llm_responder": {
+      "system_prompt": "你是中文小说写作助手，回答简洁、只给要求的内容。",
+      "max_tokens": 256
+    }
+  }
+}

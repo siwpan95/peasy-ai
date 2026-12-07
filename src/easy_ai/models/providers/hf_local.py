@@ -182,19 +182,36 @@ class HFLocalProvider:
             self._context_window = self._read_context_window()
             self._loaded = True
 
+    def _load_kwargs(self) -> dict:
+        """加载时可选的 from_pretrained 参数。
+
+        ``device_map``：4bit 量化权重（bitsandbytes）需要它才能上 GPU；
+        未配置时不传，保持旧行为（交给 transformers 默认）。
+        ``use_kernels``：transformers 5.x 默认启用 kernels-community 的加速核，
+        离线或未信任来源时会直接阻断加载；显式 false 可绕开。
+        """
+        extra: dict = {}
+        device = self.config.get("device")
+        if device:
+            extra["device_map"] = device
+        if self.config.get("use_kernels") is False:
+            extra["use_kernels"] = False
+        return extra
+
     def _from_pretrained(self, cls: Any, dtype: Any) -> Any:
         """transformers 5.x 用 ``dtype``，4.x 只认 ``torch_dtype``。
 
         ``from_pretrained`` 多为 ``**kwargs`` 形态，签名探测不可靠：
         先按新参数 ``dtype`` 调，``TypeError``（旧版不认识该参数）再回退 ``torch_dtype``。
         """
+        extra = self._load_kwargs()
         try:
             return cls.from_pretrained(
-                self.model_dir, trust_remote_code=self.trust_remote_code, dtype=dtype
+                self.model_dir, trust_remote_code=self.trust_remote_code, dtype=dtype, **extra
             )
         except TypeError:
             return cls.from_pretrained(
-                self.model_dir, trust_remote_code=self.trust_remote_code, torch_dtype=dtype
+                self.model_dir, trust_remote_code=self.trust_remote_code, torch_dtype=dtype, **extra
             )
 
     # ------------------------------------------------------------------ #

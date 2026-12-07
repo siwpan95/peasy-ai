@@ -44,7 +44,16 @@ class LocalTinyProvider:
         return ""
 
     def chat(self, req: ChatRequest) -> ChatResponse:
-        text = self._ensure_core().respond(self._last_user(req))
+        core = self._ensure_core()
+        prompt = self._last_user(req)
+        source = ""
+        # 走 respond_with_detail，拿回 pipeline 判定的来源（规则/记忆/兜底），
+        # 以便在 API 响应里区分「规则命中」与「模型生成」（2026-12-07）。
+        try:
+            detail = core.respond_with_detail(prompt)
+            text, source = detail.reply, (detail.source or "")
+        except AttributeError:
+            text = core.respond(prompt)
         prompt_tokens = estimate_messages_tokens(req.messages)
         completion_tokens = estimate_tokens(text)
         return ChatResponse(
@@ -52,6 +61,7 @@ class LocalTinyProvider:
             usage=Usage(prompt_tokens, completion_tokens),
             model=req.model or self.model,
             finish_reason="stop",
+            raw={"source": source, "provider": self.name} if source else None,
         )
 
     def stream(self, req: ChatRequest) -> Iterator[ChatDelta]:

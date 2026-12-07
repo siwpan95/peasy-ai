@@ -99,7 +99,7 @@ def to_openai_response(
             }
             for call in response.tool_calls
         ]
-    return {
+    payload = {
         "id": request_id or f"chatcmpl-{uuid.uuid4().hex[:24]}",
         "object": "chat.completion",
         "created": int(created if created is not None else time.time()),
@@ -113,6 +113,12 @@ def to_openai_response(
         ],
         "usage": usage_payload(response.usage),
     }
+    # 暴露回复来源，区分「规则命中」与「模型生成」（2026-12-07）。
+    # OpenAI 兼容客户端会忽略未知字段，故用 x_ 前缀放在顶层。
+    source = (response.raw or {}).get("source")
+    if source:
+        payload["x_source"] = source
+    return payload
 
 
 def chunk_payload(

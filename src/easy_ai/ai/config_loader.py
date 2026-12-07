@@ -63,52 +63,32 @@ class ConfigLoader:
     # ============================================================
     @staticmethod
     def _default_config() -> Dict[str, Any]:
-        return {
-            "schema_version": "1.0",
-            "name": "easy-ai",
-            "version": "1.0.0",
+        """内置默认配置：读随包分发的 config/default.json。
 
-            # 安全过滤器
-            "safety": {
-                "enabled": True,
-                "keywords": [],
-                "response": [
-                    "抱歉，我无法回答这个问题。",
-                    "这个话题我不太了解，换个话题吧？"
-                ]
-            },
-
-            # 规则匹配（正则模式 → 回复列表）
-            "rules": [
-                {"pattern": "你好|嗨|hello|hi", "responses": ["你好呀！", "嗨！有什么可以帮你的？"]},
-                {"pattern": "谢谢|多谢|感谢", "responses": ["不客气！", "能帮到你就好。"]},
-                {"pattern": "再见|拜拜|bye", "responses": ["再见！", "下次见～"]},
-                {"pattern": ".*", "responses": [
-                    "这个话题很有意思，能再详细说说吗？",
-                    "嗯，我在听。",
-                    "不太确定该怎么回应，但你可以教我。"
-                ]}
-            ],
-
-            # 匹配器配置
-            "matchers": {
-                "regex": {"enabled": True, "priority": 10},
-                "fuzzy": {"enabled": True, "priority": 20, "threshold": 0.3}
-            },
-
-            # 代词反射规则
-            "reflections": {
-                "我": "你", "你": "我",
-                "我的": "你的", "你的": "我的",
-                "我是": "你是", "你是": "我是"
-            },
-
-            # 空消息回复
-            "empty_input_response": "请说点什么吧。",
-
-            # 最终兜底回复
-            "fallback_response": "我不太明白，你能换个方式说吗？"
-        }
+        2026-12-07 之前这里是手写的第二份配置，与 default.json 长期漂移
+        （后者启用 markov，前者只有 regex/fuzzy），使 create() 的实际行为
+        与配置文件不一致——同一个仓里存在两套「默认」。改为读同一份文件；
+        读不到时回落到最小可用配置，保证包被裁剪或缺文件时仍能起。
+        """
+        path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "config", "default.json",
+        )
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.warning("读取 %s 失败（%s），回落最小内置配置", path, exc)
+            return {
+                "schema_version": "1.0",
+                "name": "easy-ai",
+                "safety": {"enabled": False, "keywords": [], "response": ["抱歉。"]},
+                "rules": [],
+                "matchers": {"regex": {"enabled": True, "priority": 10}},
+                "reflections": {},
+                "empty_input_response": "请说点什么吧。",
+                "fallback_response": "我不太明白，你能换个方式说吗？",
+            }
 
     # ============================================================
     # 校验

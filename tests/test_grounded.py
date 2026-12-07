@@ -8,7 +8,10 @@ from easy_ai.evaluation.grounded import (
     GroundedJudge,
     IdfLexicalSupport,
     LexicalSupport,
+    NLISupport,
+    NLIUnavailable,
     best_threshold,
+    build_support_scorer,
     check_grounding,
     roc_auc,
     split_sentences,
@@ -108,3 +111,40 @@ def test_best_threshold_returns_highest_f1():
     threshold, f1 = best_threshold([0.9, 0.8, 0.2, 0.1], [1, 1, 0, 0])
     assert f1 == 1.0
     assert 0.2 < threshold <= 0.8
+
+
+def test_nli_unavailable_without_model_dir():
+    scorer = NLISupport("")
+    assert scorer.available is False
+    with pytest.raises(NLIUnavailable):
+        scorer.score("北京是首都", "北京是中国的首都")
+
+
+def test_nli_score_raises_instead_of_returning_zero(tmp_path):
+    """不可用时必须抛错，不能返回 0——0 会被上游判成「不支持」，是静默错答案。"""
+    scorer = NLISupport(str(tmp_path))  # 目录存在但没有 config.json
+    assert scorer.available is False
+    with pytest.raises(NLIUnavailable):
+        scorer.score("a", "b")
+
+
+def test_build_support_scorer_defaults_to_lexical():
+    scorer = build_support_scorer({}, ["北京是中国的首都。"])
+    assert isinstance(scorer, IdfLexicalSupport)
+    assert not hasattr(scorer, "degraded_from")
+
+
+def test_build_support_scorer_degrades_with_a_trace():
+    """开了 NLI 但权重缺失：降级到词法，并在对象上留痕。"""
+    scorer = build_support_scorer({"grounded": {"nli": True, "nli_model_dir": ""}}, ["证据"])
+    assert isinstance(scorer, IdfLexicalSupport)
+    assert getattr(scorer, "degraded_from", "") == "nli_unavailable"
+
+
+def test_build_support_scorer_returns_nli_when_model_present(tmp_path):
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    scorer = build_support_scorer(
+        {"grounded": {"nli": True, "nli_model_dir": str(tmp_path)}}, ["证据"]
+    )
+    assert isinstance(scorer, NLISupport)
+    assert scorer.available is True

@@ -149,6 +149,111 @@ class AttentionSupport:
         return weighted / total_weight if total_weight else 0.0
 
 
+class NLIUnavailable(RuntimeError):
+    """NLI 后端不可用（缺依赖、缺权重或显式关闭）。"""
+
+
+class NLISupport:
+    """基于 transformers 的 NLI 接地打分器（可选，**默认不启用**）。
+
+    纪律（承接 `features.*` 默认 false）：
+    - 懒加载：构造时不 import transformers，`available` 只做文件探测；
+    - 缺依赖/缺权重 → `score()` 抛 `NLIUnavailable`，**不返回 0**：
+      0 会被上游判成「不支持」，那是静默错误答案，比报错更糟；
+    - 由 `build_support_scorer()` 决定是否降级，降级要在对象上留痕。
+
+    模型约定：sequence-classification 头，label 里含 "entail" 的索引视为蕴含。
+    MNLI 系通常是 2（contradiction/neutral/entailment），但仍以 config.id2label 为准。
+    """
+
+    name = "nli"
+    ENV_MODEL_DIR = "PEASY_NLI_MODEL_DIR"
+
+    def __init__(self, model_dir: str = "", *, max_length: int = 512) -> None:
+        import os
+
+        self.model_dir = str(model_dir or os.environ.get(self.ENV_MODEL_DIR) or "").strip()
+        self.max_length = int(max_length)
+        self._tokenizer: Any = None
+        self._model: Any = None
+        self._available: Optional[bool] = None
+
+    @property
+    def available(self) -> bool:
+        if self._available is None:
+            from pathlib import Path
+
+            self._available = bool(self.model_dir) and Path(self.model_dir).is_dir() and Path(
+                self.model_dir, "config.json"
+            ).is_file()
+        return bool(self._available)
+
+    def _ensure_loaded(self) -> None:
+        if self._model is not None:
+            return
+        if not self.available:
+            raise NLIUnavailable(
+                f"NLI 模型未就绪：设置 {self.ENV_MODEL_DIR} 或传入 model_dir"
+            )
+        try:
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        except ImportError as exc:  # pragma: no cover - 依赖缺失路径
+            raise NLIUnavailable("缺 transformers：python -m pip install transformers") from exc
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model_dir)
+        self._model = AutoModelForSequenceClassification.from_pretrained(self.model_dir)
+        self._model.eval()
+
+    def _entail_index(self) -> int:
+        labels = getattr(getattr(self._model, "config", None), "id2label", None) or {}
+        for index, label in labels.items():
+            if "entail" in str(label).lower():
+                return int(index)
+        return 2
+
+    def score(self, claim: str, evidence: str) -> float:
+        self._ensure_loaded()
+        import torch
+
+        encoded = self._tokenizer(
+            evidence, claim, return_tensors="pt", truncation=True, max_length=self.max_length
+        )
+        with torch.no_grad():
+            logits = self._model(**encoded).logits[0]
+        probs = torch.softmax(logits, dim=-1)
+        return float(probs[self._entail_index()])
+
+
+def build_support_scorer(config: Any, contexts: Sequence[str]) -> Any:
+    """按配置选接地打分器；NLI 不可用时降级到 IDF 词法并留痕。
+
+    配置：`grounded.nli=true` 且 `grounded.nli_model_dir` 指向权重目录。
+    默认 false —— 接口接好但不启用，与 `features.llm` 同一纪律。
+    """
+    contexts = [str(item) for item in contexts]
+    enabled = False
+    model_dir = ""
+    # 注意顺序：dict 也有 .get，必须先按 dict 处理，否则 "grounded.nli" 会被当成
+    # 字面键查找，永远拿到默认值 False。
+    if isinstance(config, dict):
+        section = config.get("grounded") or {}
+        enabled = bool(section.get("nli", False))
+        model_dir = str(section.get("nli_model_dir", "") or "")
+    elif hasattr(config, "get"):
+        enabled = bool(config.get("grounded.nli", False))
+        model_dir = str(config.get("grounded.nli_model_dir", "") or "")
+
+    lexical = IdfLexicalSupport(contexts)
+    if not enabled:
+        return lexical
+
+    nli = NLISupport(model_dir)
+    if nli.available:
+        return nli
+    # 降级要留痕：不能让人以为在跑 NLI
+    lexical.degraded_from = "nli_unavailable"  # type: ignore[attr-defined]
+    return lexical
+
+
 @dataclass
 class GroundedReport:
     citation_valid: bool = True
@@ -315,7 +420,10 @@ __all__ = [
     "GroundedReport",
     "IdfLexicalSupport",
     "LexicalSupport",
+    "NLISupport",
+    "NLIUnavailable",
     "best_threshold",
+    "build_support_scorer",
     "check_grounding",
     "critical_tokens",
     "roc_auc",

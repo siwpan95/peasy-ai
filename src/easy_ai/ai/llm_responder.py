@@ -26,11 +26,12 @@ class LLMUnavailable(RuntimeError):
 class LLMBackedResponder:
     router: Any
     system_prompt: str = ""
+    examples: Sequence[Any] = ()
     max_tokens: int = 512
     enabled: bool = True
 
     def respond(self, message: str, *, history: Optional[Sequence[Any]] = None,
-                memory_block: str = "") -> str:
+                memory_block: str = "", examples: Optional[Sequence[Any]] = None) -> str:
         if not self.enabled:
             raise LLMUnavailable("features.llm 未启用")
         messages: list[Message] = []
@@ -40,6 +41,13 @@ class LLMBackedResponder:
             # P1-3：召回记忆注入 system 之后、历史之前——既不污染系统指令，
             # 又让模型在生成前看到；trace 侧由调用方记录 memory_hits。
             messages.append(Message(role="system", content=memory_block.strip()))
+        # P0-3：上下文学习（ICL）。示例是「任务格式示范」，放在记忆之后、历史之前，
+        # 离本轮 query 最近；示例数是调用方的决定（默认 0，行为与接线前一致）。
+        for item in (self.examples if examples is None else examples):
+            pair = _as_pair(item)
+            if pair:
+                messages.append(Message(role="user", content=pair[0]))
+                messages.append(Message(role="assistant", content=pair[1]))
         for item in (history or []):
             # 兼容 Session Turn（user_input/bot_reply）与通用 Message（role/content）
             user = getattr(item, "user_input", None)
@@ -64,6 +72,20 @@ class LLMBackedResponder:
         if not text:
             raise LLMUnavailable("LLM 返回空内容，回落规则链")
         return text
+
+
+def _as_pair(item: Any) -> Optional[tuple]:
+    """把一条示例归一成 (user, assistant)；格式不对返回 None（不抛，不塞半条）。"""
+    if isinstance(item, dict):
+        user = item.get("user") or item.get("input") or item.get("q")
+        bot = item.get("assistant") or item.get("output") or item.get("a")
+    elif isinstance(item, (tuple, list)) and len(item) >= 2:
+        user, bot = item[0], item[1]
+    else:
+        return None
+    if isinstance(user, str) and isinstance(bot, str) and user.strip() and bot.strip():
+        return (user.strip(), bot.strip())
+    return None
 
 
 def _cfg_get(config: Any, path: str, default: Any = None) -> Any:
@@ -122,6 +144,7 @@ def build_responder(config: Any, *, router: Any = None) -> Optional[LLMBackedRes
     return LLMBackedResponder(
         router=router,
         system_prompt=str(llm_cfg.get("system_prompt", "") or ""),
+        examples=tuple(llm_cfg.get("examples") or ()),
         max_tokens=int(llm_cfg.get("max_tokens", 512) or 512),
         enabled=True,
     )

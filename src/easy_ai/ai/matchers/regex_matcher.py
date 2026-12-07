@@ -37,7 +37,8 @@ class RegexMatcher(BaseMatcher):
     # ============================================================
     # 核心匹配（返回 MatchResult）
     # ============================================================
-    def match(self, text: str, rules: List[Dict[str, Any]]) -> Optional[MatchResult]:
+    def match(self, text: str, rules: List[Dict[str, Any]],
+              session_context: Optional[Dict[str, Any]] = None) -> Optional[MatchResult]:
         """按顺序尝试每条规则，返回第一个命中的 MatchResult。
 
         每条规则可自定义 confidence 字段覆盖默认评分逻辑。

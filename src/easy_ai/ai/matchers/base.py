@@ -35,7 +35,8 @@ class BaseMatcher(ABC):
         self.min_confidence = self.config.get("min_confidence", 0.0)
 
     @abstractmethod
-    def match(self, text: str, rules: List[Dict[str, Any]]) -> Optional[MatchResult]:
+    def match(self, text: str, rules: List[Dict[str, Any]],
+              session_context: Optional[Dict[str, Any]] = None) -> Optional[MatchResult]:
         """尝试匹配输入文本。
 
         Args:

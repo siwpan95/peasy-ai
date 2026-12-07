@@ -149,7 +149,8 @@ class NeuralMatcher(BaseMatcher):
         self._ready = bool(ans) and (self._cnn.is_trained or self._weights_loaded)
 
     # ---------- 匹配 ----------
-    def match(self, text: str, rules: List[Dict[str, Any]]) -> Optional[MatchResult]:
+    def match(self, text: str, rules: List[Dict[str, Any]],
+              session_context: Optional[Dict[str, Any]] = None) -> Optional[MatchResult]:
         if not self._ready or not self._answers:
             return None
         if self.mode == "rerank":

@@ -209,11 +209,8 @@ class ResponsePipeline:
         elif reply == self.config.fallback_response:
             source = "fallback"
         else:
-            # 检查是否是匹配器输出
-            for m in self.matchers:
-                if hasattr(m, 'last_confidence'):
-                    source = m.name
-                    break
+            # 用竞争匹配记录的赢家，而不是「第一个有 last_confidence 的 matcher」
+            source = getattr(self, "_last_source", "") or "unknown"
         return PipelineResult(reply=reply, source=source)
 
     # ============================================================
@@ -227,7 +224,7 @@ class ResponsePipeline:
         for matcher in self.matchers:
             if not matcher.can_process(text):
                 continue
-            result = matcher.match(text, rules)
+            result = matcher.match(text, rules, session_context)
             if result and result.confidence >= (matcher.min_confidence or 0.0):
                 all_results.append(result)
 
@@ -259,6 +256,9 @@ class ResponsePipeline:
             if m.name == best.source:
                 m.last_confidence = best.confidence
 
+        # 记录本轮赢家：process_with_detail 之前靠「第一个有 last_confidence
+        # 的 matcher」推断来源，历史调用残留会把它标错（2026-12-07）。
+        self._last_source = best.source or ""
         return best
 
     # ============================================================

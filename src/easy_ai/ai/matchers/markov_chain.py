@@ -623,7 +623,8 @@ class MarkovMatcher(BaseMatcher):
         return self._index.retrieve(text, top_n)
 
     # ---------- 匹配 ----------
-    def match(self, text: str, rules: List[Dict[str, Any]]) -> Optional[MatchResult]:
+    def match(self, text: str, rules: List[Dict[str, Any]],
+              session_context: Optional[Dict[str, Any]] = None) -> Optional[MatchResult]:
         """生成回复：检索相关回复作种子 → 从 AI 链生成 → 按模型概率给置信度。"""
         if not self._ai_chain.is_trained:
             if rules:

@@ -100,7 +100,8 @@ class FuzzyMatcher(BaseMatcher):
     # ============================================================
     # 核心匹配（返回 MatchResult）
     # ============================================================
-    def match(self, text: str, rules: List[Dict[str, Any]]) -> Optional[MatchResult]:
+    def match(self, text: str, rules: List[Dict[str, Any]],
+              session_context: Optional[Dict[str, Any]] = None) -> Optional[MatchResult]:
         if self._use_tfidf:
             return self._match_tfidf(text, rules)
         return self._match_hybrid(text, rules)

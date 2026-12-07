@@ -163,17 +163,23 @@ class NLISupport:
     - 由 `build_support_scorer()` 决定是否降级，降级要在对象上留痕。
 
     模型约定：sequence-classification 头，label 里含 "entail" 的索引视为蕴含。
-    MNLI 系通常是 2（contradiction/neutral/entailment），但仍以 config.id2label 为准。
+    **不要猜索引**：StructBERT 中文 NLI 的顺序是
+    `{contradiction: 0, entailment: 1, neutral: 2}`，而 MNLI 是 `2`——
+    猜错就会拿 neutral 的概率当蕴含概率，指标全错但不会报错。
+    所以 `id2label` 认不出来时直接抛 `NLIUnavailable`，要求显式传 `entail_index`。
     """
 
     name = "nli"
     ENV_MODEL_DIR = "PEASY_NLI_MODEL_DIR"
 
-    def __init__(self, model_dir: str = "", *, max_length: int = 512) -> None:
+    def __init__(
+        self, model_dir: str = "", *, max_length: int = 512, entail_index: Optional[int] = None
+    ) -> None:
         import os
 
         self.model_dir = str(model_dir or os.environ.get(self.ENV_MODEL_DIR) or "").strip()
         self.max_length = int(max_length)
+        self.entail_index = entail_index
         self._tokenizer: Any = None
         self._model: Any = None
         self._available: Optional[bool] = None
@@ -204,11 +210,16 @@ class NLISupport:
         self._model.eval()
 
     def _entail_index(self) -> int:
+        if self.entail_index is not None:
+            return int(self.entail_index)
         labels = getattr(getattr(self._model, "config", None), "id2label", None) or {}
         for index, label in labels.items():
             if "entail" in str(label).lower():
                 return int(index)
-        return 2
+        raise NLIUnavailable(
+            f"模型 id2label 无法识别蕴含标签（{dict(labels)}）；"
+            "请显式传 entail_index（StructBERT 中文 NLI 用 1，MNLI 系用 2）"
+        )
 
     def score(self, claim: str, evidence: str) -> float:
         self._ensure_loaded()
@@ -232,21 +243,27 @@ def build_support_scorer(config: Any, contexts: Sequence[str]) -> Any:
     contexts = [str(item) for item in contexts]
     enabled = False
     model_dir = ""
+    entail_index: Optional[int] = None
     # 注意顺序：dict 也有 .get，必须先按 dict 处理，否则 "grounded.nli" 会被当成
     # 字面键查找，永远拿到默认值 False。
     if isinstance(config, dict):
         section = config.get("grounded") or {}
         enabled = bool(section.get("nli", False))
         model_dir = str(section.get("nli_model_dir", "") or "")
+        if section.get("nli_entail_index") is not None:
+            entail_index = int(section["nli_entail_index"])
     elif hasattr(config, "get"):
         enabled = bool(config.get("grounded.nli", False))
         model_dir = str(config.get("grounded.nli_model_dir", "") or "")
+        raw_index = config.get("grounded.nli_entail_index", None)
+        if raw_index is not None:
+            entail_index = int(raw_index)
 
     lexical = IdfLexicalSupport(contexts)
     if not enabled:
         return lexical
 
-    nli = NLISupport(model_dir)
+    nli = NLISupport(model_dir, entail_index=entail_index)
     if nli.available:
         return nli
     # 降级要留痕：不能让人以为在跑 NLI

@@ -148,3 +148,32 @@ def test_build_support_scorer_returns_nli_when_model_present(tmp_path):
     )
     assert isinstance(scorer, NLISupport)
     assert scorer.available is True
+
+
+def test_nli_entail_index_explicit_wins():
+    """StructBERT 中文 NLI 的 entailment 是 1，MNLI 是 2——必须能显式指定。"""
+    assert NLISupport("", entail_index=1)._entail_index() == 1
+
+
+def test_nli_entail_index_reads_id2label():
+    import types
+
+    scorer = NLISupport("")
+    scorer._model = types.SimpleNamespace(
+        config=types.SimpleNamespace(
+            id2label={0: "contradiction", 1: "entailment", 2: "neutral"}
+        )
+    )
+    assert scorer._entail_index() == 1
+
+
+def test_nli_entail_index_raises_when_unlabeled():
+    """认不出来就报错，不猜——猜错会拿 neutral 的概率当蕴含，指标全错但不报错。"""
+    import types
+
+    scorer = NLISupport("")
+    scorer._model = types.SimpleNamespace(
+        config=types.SimpleNamespace(id2label={0: "LABEL_0", 1: "LABEL_1", 2: "LABEL_2"})
+    )
+    with pytest.raises(NLIUnavailable):
+        scorer._entail_index()

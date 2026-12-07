@@ -147,6 +147,60 @@ def test_hedge_excludes_yueshu():
     assert "约" in hedges("显存占用约降为四分之一")
 
 
+class _FakeNLI:
+    """固定分数的假 NLI，用来验证路由逻辑，不依赖模型权重。"""
+
+    def __init__(self, value: float) -> None:
+        self.value = value
+        self.calls = 0
+
+    def score(self, claim: str, evidence: str) -> float:
+        self.calls += 1
+        return self.value
+
+
+def test_combined_routes_hedge_to_lexical():
+    """限定词被删 → 采信词法（NLI 在这类上给高分，会放过过度断言）。"""
+    from easy_ai.evaluation.grounded import CombinedSupport
+
+    lexical = IdfLexicalSupport(["显存占用约降为四分之一。"])
+    nli = _FakeNLI(0.95)
+    combined = CombinedSupport(lexical, nli)
+    score = combined.score("显存占用降为四分之一。", "显存占用约降为四分之一。")
+    assert score < 0.5
+    assert nli.calls == 0  # 硬规则命中，不劳 NLI
+
+
+def test_combined_routes_critical_token_to_nli():
+    """关键 token 缺失不抢 NLI 的活——实测 NLI 在 entity 上判得更准。"""
+    from easy_ai.evaluation.grounded import CombinedSupport
+
+    lexical = IdfLexicalSupport(["BERT 使用 Encoder 结构。"])
+    nli = _FakeNLI(0.9)
+    combined = CombinedSupport(lexical, nli)
+    score = combined.score("GPT 使用 Encoder 结构。", "BERT 使用 Encoder 结构。")
+    assert score == 0.9
+    assert nli.calls == 1
+
+
+def test_combined_passes_plain_text_to_nli():
+    from easy_ai.evaluation.grounded import CombinedSupport
+
+    lexical = IdfLexicalSupport(["北京是中国的首都。"])
+    nli = _FakeNLI(0.8)
+    combined = CombinedSupport(lexical, nli)
+    assert combined.score("北京是首都。", "北京是中国的首都。") == 0.8
+    assert nli.calls == 1
+
+
+def test_explain_reports_reason():
+    lexical = IdfLexicalSupport(["显存占用约降为四分之一。"])
+    _, reason = lexical.explain("显存占用降为四分之一。", "显存占用约降为四分之一。")
+    assert reason == "hedge"
+    _, plain = lexical.explain("北京是首都。", "北京是中国的首都。")
+    assert plain == "none"
+
+
 def test_nli_unavailable_without_model_dir():
     scorer = NLISupport("")
     assert scorer.available is False

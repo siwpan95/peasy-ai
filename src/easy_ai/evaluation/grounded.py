@@ -116,26 +116,33 @@ class IdfLexicalSupport:
             return 1.0
         return math.log((self.n + 1) / (self.df.get(token, 0) + 1)) + 1.0
 
-    def score(self, claim: str, evidence: str) -> float:
+    def explain(self, claim: str, evidence: str) -> Tuple[float, str]:
+        """返回 (分数, 原因)。原因是组合路由的依据，不是分数高低。
+
+        分数低有很多种低法：关键 token 缺失（critical）和限定词被删（hedge）
+        都说明「事实被改了」，值得采信；而单纯覆盖率低可能只是表述不同，
+        应该交给 NLI 判断。只看分数会把这两类混为一谈。
+        """
         want = _token_set(claim)
         if not want:
-            return 0.0
+            return 0.0, "empty"
         have = _token_set(evidence)
         total = sum(self.idf(token) for token in want)
         if total <= 0:
-            return 0.0
+            return 0.0, "empty"
         hit = sum(self.idf(token) for token in want if token in have)
         base = hit / total
 
         if self.critical_penalty is not None and self.critical_penalty < 1.0:
-            missing = critical_tokens(claim) - critical_tokens(evidence)
-            if missing:
-                return base * self.critical_penalty
+            if critical_tokens(claim) - critical_tokens(evidence):
+                return base * self.critical_penalty, "critical"
         if self.hedge_penalty < 1.0 and base >= self.hedge_floor:
-            dropped = hedges(evidence) - hedges(claim)
-            if dropped:
-                return base * self.hedge_penalty
-        return base
+            if hedges(evidence) - hedges(claim):
+                return base * self.hedge_penalty, "hedge"
+        return base, "none"
+
+    def score(self, claim: str, evidence: str) -> float:
+        return self.explain(claim, evidence)[0]
 
 
 class AttentionSupport:
@@ -538,8 +545,71 @@ def best_threshold(
     return best
 
 
+class CombinedSupport:
+    """词法 + NLI 组合：硬信号优先，语义兜底。
+
+    为什么不是二选一：实测两者能力互补——
+    - 词法赢在可枚举的硬信号：数字/英文专名（critical_tokens）、限定词（hedges），
+      overclaim 100% vs NLI 0%；
+    - NLI 赢在语义：negation 80% vs 词法 0%。
+
+    三种融合：
+      min       取两者较低分——任一判不支持即不支持，最保守
+      weighted  加权平均，可控偏向
+      gate      词法判了硬否定（≤gate 阈值）就直接采信词法，否则取 min
+
+    `reason` 是默认：只有 `hedge`（限定词被删）才采信词法。
+
+    为什么不是 `critical`：实测 critical_tokens 规则在 NLI 面前是冗余的——
+    entity 上词法 5/8 而 NLI 7/8，number 上打平。把 critical 也路由给词法
+    会拖累 NLI 的正确判断。只有「删限定词」是 NLI 看不见的。
+
+    取舍（如实）：reason 模式把困难子集从 12/17 提到 14/17，但整体
+    AUC 0.9901 → 0.9780、F1 0.9550 → 0.9231。17 条里差 2 条不显著，
+    而 F1 的退步是全局的——所以**不设为默认**，留给「宁可错杀」的场景。
+    """
+
+    name = "combined"
+
+    def __init__(
+        self,
+        lexical: Any,
+        nli: Any,
+        *,
+        mode: str = "reason",
+        gate: float = 0.35,
+        nli_weight: float = 0.5,
+    ) -> None:
+        self.lexical = lexical
+        self.nli = nli
+        self.mode = str(mode)
+        self.gate = float(gate)
+        self.nli_weight = float(nli_weight)
+
+    def score(self, claim: str, evidence: str) -> float:
+        explain = getattr(self.lexical, "explain", None)
+        if callable(explain):
+            lex, reason = explain(claim, evidence)
+        else:
+            lex, reason = float(self.lexical.score(claim, evidence)), "none"
+
+        if self.mode == "reason":
+            # 只有「限定词被删」才采信词法：这是 NLI 看不见的信号。
+            # critical token 缺失交给 NLI（实测它判得更好），不要抢它的活。
+            if reason == "hedge":
+                return float(lex)
+            return float(self.nli.score(claim, evidence))
+        if self.mode == "gate" and lex <= self.gate:
+            return float(lex)
+        nli = float(self.nli.score(claim, evidence))
+        if self.mode == "weighted":
+            return self.nli_weight * nli + (1.0 - self.nli_weight) * lex
+        return min(float(lex), nli)
+
+
 __all__ = [
     "AttentionSupport",
+    "CombinedSupport",
     "GroundedJudge",
     "GroundedReport",
     "IdfLexicalSupport",

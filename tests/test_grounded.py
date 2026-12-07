@@ -113,6 +113,40 @@ def test_best_threshold_returns_highest_f1():
     assert 0.2 < threshold <= 0.8
 
 
+def test_hedge_penalises_dropped_qualifier():
+    """删掉「约」把「约降为四分之一」变成「降为四分之一」——事实被加强。"""
+    corpus = ["显存占用约降为四分之一。"]
+    scorer = IdfLexicalSupport(corpus)
+    same = scorer.score("显存占用约降为四分之一。", "显存占用约降为四分之一。")
+    dropped = scorer.score("显存占用降为四分之一。", "显存占用约降为四分之一。")
+    assert same > dropped
+
+
+def test_hedge_keeps_synonym_qualifier():
+    """「可以 → 能够」是同义替换，不该被判成删限定词。"""
+    scorer = IdfLexicalSupport(["检索增强可以降低幻觉。"])
+    rewritten = scorer.score("检索增强能够降低幻觉。", "检索增强可以降低幻觉。")
+    dropped = scorer.score("检索增强降低幻觉。", "检索增强可以降低幻觉。")
+    assert rewritten > dropped
+
+
+def test_hedge_off_restores_plain_score():
+    corpus = ["显存占用约降为四分之一。"]
+    on = IdfLexicalSupport(corpus)
+    off = IdfLexicalSupport(corpus, hedge_penalty=1.0)
+    assert off.score("显存占用降为四分之一。", "显存占用约降为四分之一。") > on.score(
+        "显存占用降为四分之一。", "显存占用约降为四分之一。"
+    )
+
+
+def test_hedge_excludes_yueshu():
+    """「约」在「约束」里不是限定词，不能误伤。"""
+    from easy_ai.evaluation.grounded import hedges
+
+    assert "约" not in hedges("系统约束了输出长度")
+    assert "约" in hedges("显存占用约降为四分之一")
+
+
 def test_nli_unavailable_without_model_dir():
     scorer = NLISupport("")
     assert scorer.available is False

@@ -115,7 +115,9 @@ def to_openai_response(
     }
     # 暴露回复来源，区分「规则命中」与「模型生成」（2026-12-07）。
     # OpenAI 兼容客户端会忽略未知字段，故用 x_ 前缀放在顶层。
-    source = (response.raw or {}).get("source")
+    # 优先 source（pipeline 判定的规则/兜底/记忆），其次 provider（模型名）。
+    _raw = response.raw or {}
+    source = _raw.get("source") or _raw.get("provider")
     if source:
         payload["x_source"] = source
     return payload

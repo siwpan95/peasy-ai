@@ -123,6 +123,10 @@ class HFLocalProvider:
             json_schema=False,
             embeddings=self.mode == "embed",
             rerank=self.mode == "rerank",
+            # 真模型：chat 模式下 system 与多轮都进入 chat_template，
+            # 是实测生效的（见 2026-12-07 的 4 条用例）。
+            system_prompt=self.mode == "chat",
+            multi_turn=self.mode == "chat",
         )
 
     def _read_context_window(self) -> int:

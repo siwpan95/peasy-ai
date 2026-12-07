@@ -15,6 +15,11 @@ class ModelCaps:
     json_schema: bool = False
     embeddings: bool = False
     rerank: bool = False
+    # system prompt 是否真的影响输出（2026-12-07）。
+    # local_tiny 这类规则链路没有 system 概念，置 False 而不是假装支持。
+    system_prompt: bool = False
+    # 多轮历史是否参与生成。False 表示「可以记录，但不影响回复」。
+    multi_turn: bool = False
 
 
 class NullProvider:

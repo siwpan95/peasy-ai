@@ -27,6 +27,10 @@ class LocalTinyProvider:
             json_schema=False,
             embeddings=False,
             rerank=False,
+            # 规则链路不消费 system：传进来只会被忽略，故如实声明 False。
+            system_prompt=False,
+            # 历史可以记录（传 session_id 时），但不参与匹配，故 False。
+            multi_turn=False,
         )
 
     def _ensure_core(self):
@@ -47,10 +51,16 @@ class LocalTinyProvider:
         core = self._ensure_core()
         prompt = self._last_user(req)
         source = ""
-        # 走 respond_with_detail，拿回 pipeline 判定的来源（规则/记忆/兜底），
-        # 以便在 API 响应里区分「规则命中」与「模型生成」（2026-12-07）。
+        # 会话：只有调用方显式传 metadata.session_id 时才启用，
+        # 避免无状态调用被串到同一个会话里。注意规则链路虽有 session，
+        # 但匹配器不消费 session_context，历史只影响记录、不影响回复。
+        session_id = (req.metadata or {}).get("session_id")
         try:
-            detail = core.respond_with_detail(prompt)
+            detail = (
+                core.respond_with_detail(prompt, session_id=str(session_id))
+                if session_id
+                else core.respond_with_detail(prompt)
+            )
             text, source = detail.reply, (detail.source or "")
         except AttributeError:
             text = core.respond(prompt)

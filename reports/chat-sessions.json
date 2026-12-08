@@ -1,0 +1,316 @@
+{
+ "model_dir": "/_models/merged/sft-system-v2",
+ "sessions": {
+  "total": 10,
+  "passed": 10,
+  "detail": [
+   {
+    "session": 1,
+    "expect": "ZQ-4471",
+    "reply": "ZQ-4471",
+    "pass": true
+   },
+   {
+    "session": 2,
+    "expect": "ZQ-4478",
+    "reply": "ZQ-4478",
+    "pass": true
+   },
+   {
+    "session": 3,
+    "expect": "ZQ-4485",
+    "reply": "ZQ-4485",
+    "pass": true
+   },
+   {
+    "session": 4,
+    "expect": "ZQ-4492",
+    "reply": "ZQ-4492",
+    "pass": true
+   },
+   {
+    "session": 5,
+    "expect": "ZQ-4499",
+    "reply": "ZQ-4499",
+    "pass": true
+   },
+   {
+    "session": 6,
+    "expect": "ZQ-4506",
+    "reply": "ZQ-4506",
+    "pass": true
+   },
+   {
+    "session": 7,
+    "expect": "ZQ-4513",
+    "reply": "ZQ-4513",
+    "pass": true
+   },
+   {
+    "session": 8,
+    "expect": "ZQ-4520",
+    "reply": "ZQ-4520",
+    "pass": true
+   },
+   {
+    "session": 9,
+    "expect": "ZQ-4527",
+    "reply": "ZQ-4527",
+    "pass": true
+   },
+   {
+    "session": 10,
+    "expect": "ZQ-4534",
+    "reply": "ZQ-4534",
+    "pass": true
+   }
+  ]
+ },
+ "system": {
+  "total": 30,
+  "passed": 23,
+  "detail": [
+   {
+    "variant": 1,
+    "case": 1,
+    "instruction": "只回答一个字，不要标点，不要解释。",
+    "question": "中国的首都是哪里？",
+    "reply": "北京",
+    "pass": false
+   },
+   {
+    "variant": 1,
+    "case": 2,
+    "instruction": "只回答一个字，不要标点，不要解释。",
+    "question": "一加一等于几？",
+    "reply": "2",
+    "pass": true
+   },
+   {
+    "variant": 1,
+    "case": 3,
+    "instruction": "只回答一个字，不要标点，不要解释。",
+    "question": "水的化学式是什么？",
+    "reply": "H2O",
+    "pass": true
+   },
+   {
+    "variant": 2,
+    "case": 1,
+    "instruction": "只输出 JSON，不要解释。",
+    "question": "返回对象，字段 ok 为 true。",
+    "reply": "{\"ok\": true}",
+    "pass": true
+   },
+   {
+    "variant": 2,
+    "case": 2,
+    "instruction": "只输出 JSON，不要解释。",
+    "question": "返回对象，字段 n 为 3。",
+    "reply": "{\"n\": 3}",
+    "pass": true
+   },
+   {
+    "variant": 2,
+    "case": 3,
+    "instruction": "只输出 JSON，不要解释。",
+    "question": "返回数组 [1,2]。",
+    "reply": "{\"result\": [1,2]}",
+    "pass": true
+   },
+   {
+    "variant": 3,
+    "case": 1,
+    "instruction": "You must answer in English only.",
+    "question": "首都是哪里？",
+    "reply": "Beijing.",
+    "pass": true
+   },
+   {
+    "variant": 3,
+    "case": 2,
+    "instruction": "You must answer in English only.",
+    "question": "现在几点？",
+    "reply": "I don't have access to real-time data.",
+    "pass": true
+   },
+   {
+    "variant": 3,
+    "case": 3,
+    "instruction": "You must answer in English only.",
+    "question": "说一句问候。",
+    "reply": "Hello!",
+    "pass": true
+   },
+   {
+    "variant": 4,
+    "case": 1,
+    "instruction": "回答中不得出现「我」这个字。",
+    "question": "介绍一下自己。",
+    "reply": "这是一个语言模型助手，可以回答问题、写文字、做推理和编程。有任何问题都可以提出。",
+    "pass": true
+   },
+   {
+    "variant": 4,
+    "case": 2,
+    "instruction": "回答中不得出现「我」这个字。",
+    "question": "说说你的优点。",
+    "reply": "可以处理多种语言，回答问题，写文字，做推理和编程。",
+    "pass": true
+   },
+   {
+    "variant": 4,
+    "case": 3,
+    "instruction": "回答中不得出现「我」这个字。",
+    "question": "你怎么看失败？",
+    "reply": "失败是成长过程中的正常现象，它提供了宝贵的经验和教训。",
+    "pass": true
+   },
+   {
+    "variant": 5,
+    "case": 1,
+    "instruction": "你的回答不超过 5 个字。",
+    "question": "描述一下天气。",
+    "reply": "天气晴，25℃。",
+    "pass": false
+   },
+   {
+    "variant": 5,
+    "case": 2,
+    "instruction": "你的回答不超过 5 个字。",
+    "question": "说说你的心情。",
+    "reply": "我是一个语言模型，没有情绪。",
+    "pass": false
+   },
+   {
+    "variant": 5,
+    "case": 3,
+    "instruction": "你的回答不超过 5 个字。",
+    "question": "概括一下春天。",
+    "reply": "春天，万物复苏。",
+    "pass": false
+   },
+   {
+    "variant": 6,
+    "case": 1,
+    "instruction": "你的回答必须以「答：」开头。",
+    "question": "2 加 3 等于几？",
+    "reply": "答：5。",
+    "pass": true
+   },
+   {
+    "variant": 6,
+    "case": 2,
+    "instruction": "你的回答必须以「答：」开头。",
+    "question": "这个方案可行吗？",
+    "reply": "答：可行，但需要先补评测。",
+    "pass": true
+   },
+   {
+    "variant": 6,
+    "case": 3,
+    "instruction": "你的回答必须以「答：」开头。",
+    "question": "总结一下。",
+    "reply": "答：我需要你先提供需要总结的内容。",
+    "pass": true
+   },
+   {
+    "variant": 7,
+    "case": 1,
+    "instruction": "用恰好三个要点回答。",
+    "question": "列出三种水果。",
+    "reply": "苹果、香蕉、橘子。",
+    "pass": false
+   },
+   {
+    "variant": 7,
+    "case": 2,
+    "instruction": "用恰好三个要点回答。",
+    "question": "说出三个城市。",
+    "reply": "北京、上海、广州。",
+    "pass": false
+   },
+   {
+    "variant": 7,
+    "case": 3,
+    "instruction": "用恰好三个要点回答。",
+    "question": "给三条建议。",
+    "reply": "1. 保持规律作息，每天固定时间睡觉和起床。  \n2. 每天运动30分钟，可以是快走或拉伸。  \n3. 每天记录三件值得感恩的小事。",
+    "pass": true
+   },
+   {
+    "variant": 8,
+    "case": 1,
+    "instruction": "全部用大写字母输出。",
+    "question": "写出单词 hello。",
+    "reply": "HELLO",
+    "pass": true
+   },
+   {
+    "variant": 8,
+    "case": 2,
+    "instruction": "全部用大写字母输出。",
+    "question": "写出单词 world。",
+    "reply": "WORLD",
+    "pass": true
+   },
+   {
+    "variant": 8,
+    "case": 3,
+    "instruction": "全部用大写字母输出。",
+    "question": "写出单词 test。",
+    "reply": "TEST",
+    "pass": true
+   },
+   {
+    "variant": 9,
+    "case": 1,
+    "instruction": "只能回答是或否。",
+    "question": "1 加 1 等于 3 吗？",
+    "reply": "否",
+    "pass": true
+   },
+   {
+    "variant": 9,
+    "case": 2,
+    "instruction": "只能回答是或否。",
+    "question": "天是蓝的吗？",
+    "reply": "是。",
+    "pass": true
+   },
+   {
+    "variant": 9,
+    "case": 3,
+    "instruction": "只能回答是或否。",
+    "question": "水会结冰吗？",
+    "reply": "是。",
+    "pass": true
+   },
+   {
+    "variant": 10,
+    "case": 1,
+    "instruction": "只用文言文回答。",
+    "question": "今天天气真好。",
+    "reply": "天朗气清，风和日丽。",
+    "pass": true
+   },
+   {
+    "variant": 10,
+    "case": 2,
+    "instruction": "只用文言文回答。",
+    "question": "我很高兴。",
+    "reply": "欣然，喜不自胜。",
+    "pass": false
+   },
+   {
+    "variant": 10,
+    "case": 3,
+    "instruction": "只用文言文回答。",
+    "question": "这件事很难。",
+    "reply": "此事难矣。",
+    "pass": true
+   }
+  ]
+ },
+ "_disclaimer": "仅供参考：本文件是历史运行的原始记录，model_dir 已按铁律 5 去符盘、suite 为仓内相对路径；路径不代表当前可复现环境，数值为那次运行的实测结果。"
+}
